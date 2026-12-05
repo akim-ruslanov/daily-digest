@@ -1,0 +1,36 @@
+{
+  "report": {
+    "title": "Daily Briefing",
+    "timezone": "America/Denver",
+    "max_items_per_section": 6,
+    "lookback_hours": 36
+  },
+  "user_sources": {
+    "topics": [
+      {
+        "name": "AI & Developer Tools",
+        "focus": "Major model releases, agent tooling, CLI/IDE updates, practical engineering writeups"
+      },
+      {
+        "name": "Linux & Self-Hosting",
+        "focus": "Debian security advisories, open-source infrastructure, self-hosted software releases"
+      }
+    ],
+    "feeds": [
+      {
+        "name": "Debian Security Advisories",
+        "url": "https://www.debian.org/security/dsa",
+        "category": "Linux & Self-Hosting"
+      }
+    ],
+    "urls": [],
+    "local_paths": []
+  },
+  "agent_discovery": {
+    "enabled": true,
+    "instructions": "Beyond user_sources, proactively discover up to 5-8 high-signal, recent items matching the configured topics. Prefer primary sources (official blogs, release notes, papers, security advisories, engineering posts) over aggregator clickbait. Clearly label discovered items vs. user-provided sources.",
+    "preferred_domains": [],
+    "excluded_domains": [],
+    "max_discovered_items": 8
+  }
+}

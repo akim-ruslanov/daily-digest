@@ -1,0 +1,17 @@
+{
+  "builtin": "schedule",
+  "display_name": "Daily Report",
+  "restart_policy": "always",
+  "args": [
+    "CRON_TZ=America/Denver 30 7 * * *",
+    "agy",
+    "-p",
+    "Follow .agents/skills/daily-report/SKILL.md in /home/mika/code/daily-report to generate today's HTML report and rebuild site/index.html."
+  ],
+  "access_grants": [
+    "command(python3 scripts/fetch_sources.py)",
+    "command(python3 scripts/build_index.py)",
+    "read_file(/home/mika/code/daily-report)",
+    "write_file(/home/mika/code/daily-report/site)"
+  ]
+}

@@ -1,0 +1,11 @@
+[Unit]
+Description=Generate Daily HTML Report via agy
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/mika/code/daily-report
+Environment=PATH=/home/mika/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=AGY_UNATTENDED=1
+ExecStart=/home/mika/code/daily-report/scripts/run_report.sh

@@ -1,0 +1,3 @@
+# Example user crontab entry (run `crontab -e` to install):
+# Runs daily at 07:30 local server time.
+30 7 * * * PATH=/home/mika/.local/bin:/usr/local/bin:/usr/bin:/bin AGY_UNATTENDED=1 /home/mika/code/daily-report/scripts/run_report.sh
