@@ -1,0 +1,156 @@
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+
+import build_site  # noqa: E402
+
+
+def _write_config(path: Path, title: str = "Daily Briefing", tz: str = "America/Denver") -> None:
+    path.write_text(
+        json.dumps({"report": {"title": title, "timezone": tz}}),
+        encoding="utf-8",
+    )
+
+
+def _sample_report(date: str, summary: str = "Today's highlights & <security> updates.") -> dict:
+    return {
+        "date": date,
+        "summary": summary,
+        "executive_summary": ["Key point with 'quotes' & <tags>."],
+        "markets": [
+            {
+                "symbol": "GOOGL",
+                "name": "Alphabet",
+                "price": 192.45,
+                "currency": "USD",
+                "change_pct": 1.35,
+                "five_day_change_pct": -0.4,
+                "note": "AI cloud momentum",
+                "url": "https://finance.yahoo.com/quote/GOOGL/",
+            },
+            {
+                "symbol": "XEQT.TO",
+                "name": "iShares Core Equity ETF",
+                "price": 34.2,
+                "currency": "CAD",
+                "change_pct": -0.25,
+                "five_day_change_pct": 0.9,
+                "note": "Broad TSX & global pullback",
+            },
+        ],
+        "sections": [
+            {
+                "name": "Linux & Self-Hosting",
+                "items": [
+                    {
+                        "title": "DSA-1234 <kernel>",
+                        "url": "https://www.debian.org/security/2026/dsa-1234",
+                        "source_type": "user",
+                        "source_name": "Debian Security Advisories",
+                        "published": date,
+                        "summary": "Kernel security update.",
+                    },
+                    {
+                        "title": "Local notes check",
+                        "url": None,
+                        "source_type": "agent",
+                        "source_name": "/home/mika/notes",
+                        "summary": "Reviewed recent updates.",
+                    },
+                ],
+            }
+        ],
+        "notes": ["Feed X timed out."],
+    }
+
+
+class TestBuildSite(unittest.TestCase):
+    def test_build_renders_reports_escaping_apostrophes_and_html(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cfg = root / "sources.json"
+            data_dir = root / "data" / "reports"
+            site_dir = root / "site"
+            data_dir.mkdir(parents=True)
+            _write_config(cfg, title="Mika's Briefing")
+
+            (data_dir / "2026-12-04.json").write_text(
+                json.dumps(_sample_report("2026-12-04", "Yesterday's news.")), encoding="utf-8"
+            )
+            (data_dir / "2026-12-05.json").write_text(
+                json.dumps(_sample_report("2026-12-05")), encoding="utf-8"
+            )
+
+            reports = build_site.build_site(config_path=cfg, data_dir=data_dir, site_dir=site_dir)
+            self.assertEqual([r.date for r in reports], ["2026-12-05", "2026-12-04"])
+
+            report_html = (site_dir / "reports" / "2026-12-05.html").read_text(encoding="utf-8")
+            self.assertIn("Today&#x27;s highlights &amp; &lt;security&gt; updates.", report_html)
+            self.assertIn("DSA-1234 &lt;kernel&gt;", report_html)
+            self.assertIn("Market Movements", report_html)
+            self.assertIn("192.45 USD", report_html)
+            self.assertIn('class="delta delta-up">+1.35%</span>', report_html)
+            self.assertIn('class="delta delta-down">-0.25%</span>', report_html)
+            self.assertIn('class="badge badge-user">User Source</span>', report_html)
+            self.assertIn('class="badge badge-agent">Agent Discovered</span>', report_html)
+            self.assertIn("Source Status &amp; Notes", report_html)
+
+            index_html = (site_dir / "index.html").read_text(encoding="utf-8")
+            self.assertIn("Mika&#x27;s Briefing", index_html)
+            self.assertIn("Today&#x27;s highlights &amp; &lt;security&gt; updates.", index_html)
+
+            latest_html = (site_dir / "latest.html").read_text(encoding="utf-8")
+            self.assertIn("url=reports/2026-12-05.html", latest_html)
+
+    def test_empty_archive_removes_orphan_html_and_redirects_latest_to_index(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cfg = root / "sources.json"
+            data_dir = root / "data" / "reports"
+            site_dir = root / "site"
+            data_dir.mkdir(parents=True)
+            _write_config(cfg)
+
+            (data_dir / "2026-12-05.json").write_text(json.dumps(_sample_report("2026-12-05")), encoding="utf-8")
+            build_site.build_site(config_path=cfg, data_dir=data_dir, site_dir=site_dir)
+            self.assertTrue((site_dir / "reports" / "2026-12-05.html").exists())
+
+            # Remove all report JSONs and rebuild
+            (data_dir / "2026-12-05.json").unlink()
+            reports = build_site.build_site(config_path=cfg, data_dir=data_dir, site_dir=site_dir)
+            self.assertEqual(reports, [])
+            self.assertFalse((site_dir / "reports" / "2026-12-05.html").exists())
+            latest_html = (site_dir / "latest.html").read_text(encoding="utf-8")
+            self.assertIn("url=index.html", latest_html)
+
+    def test_rejects_unsafe_url_and_mismatched_date_without_modifying_site(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cfg = root / "sources.json"
+            data_dir = root / "data" / "reports"
+            site_dir = root / "site"
+            data_dir.mkdir(parents=True)
+            _write_config(cfg)
+
+            bad = _sample_report("2026-12-05")
+            bad["sections"][0]["items"][0]["url"] = "javascript:alert(1)"
+            (data_dir / "2026-12-05.json").write_text(json.dumps(bad), encoding="utf-8")
+
+            with self.assertRaises(ValueError):
+                build_site.build_site(config_path=cfg, data_dir=data_dir, site_dir=site_dir)
+            self.assertFalse((site_dir / "index.html").exists())
+
+            mismatch = _sample_report("2026-12-04")
+            (data_dir / "2026-12-05.json").write_text(json.dumps(mismatch), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                build_site.build_site(config_path=cfg, data_dir=data_dir, site_dir=site_dir)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,6 +1,6 @@
 # Daily Report Agent (`agy`)
 
-A local-first daily briefing generator powered by Google Antigravity (`agy`). It combines **user-provided sources** (feeds, URLs, local repos/notes, topics) with **agent-discovered resources**, publishes clean HTML reports, and serves them locally from your Debian server.
+A local-first daily briefing generator powered by Google Antigravity (`agy`). It combines **user-provided sources** (feeds, URLs, local repos/notes, topics) with **agent-discovered resources**, writes validated JSON reports, renders a clean static HTML site, and serves it locally.
 
 ## Project Layout
 
@@ -10,17 +10,20 @@ daily-report/
 ├── .agents/skills/daily-report/
 │   └── SKILL.md                        # Step-by-step daily report generation workflow
 ├── config/sources.json                 # Edit this to customize topics, feeds, URLs, local paths
+├── templates/report.example.json       # Structured JSON report schema example
+├── data/reports/                       # Generated YYYY-MM-DD.json reports (gitignored)
 ├── scripts/
-│   ├── fetch_sources.py                # Stdlib RSS/Atom + local path/git snapshotter
-│   ├── build_index.py                  # Rebuilds site/index.html and site/latest.html
-│   ├── serve.py                        # Lightweight local HTTP server (default port 8787)
-│   └── run_report.sh                   # Headless agy runner with logging
-├── templates/report.html               # HTML report structure & metadata contract
+│   ├── common.py                       # Shared config loader, timezone/date, HTML & atomic IO helpers
+│   ├── fetch_sources.py                # Concurrent stdlib RSS/RDF/Atom, URL & local path/git snapshotter
+│   ├── build_site.py                   # Validates JSON reports and renders site HTML atomically
+│   ├── serve.py                        # Hardened local HTTP server (default 127.0.0.1:8787)
+│   └── run_report.sh                   # Single canonical headless agy runner (TZ-aware, flock, logging)
 ├── site/                               # Hosted static site root
 │   ├── assets/style.css
-│   ├── reports/                        # Generated YYYY-MM-DD.html reports
-│   ├── index.html                      # Archive + latest report landing page
-│   └── latest.html                     # Redirects straight to the newest report
+│   ├── reports/                        # Rendered YYYY-MM-DD.html reports (gitignored)
+│   ├── index.html                      # Rendered archive + latest report landing page (gitignored)
+│   └── latest.html                     # Redirects to newest report or index.html (gitignored)
+├── tests/                              # Stdlib unittest suite
 └── deploy/                             # systemd user services/timer, cron, and sidecar examples
 ```
 
@@ -34,26 +37,32 @@ agy --project daily-report --new-project
 
 ### 2. Configure your sources
 Edit `config/sources.json` to set your:
+- `report` — title, IANA timezone (`report.timezone`), `max_items_per_section`, `lookback_hours`
 - `user_sources.topics` — subjects you care about (also drives agent self-discovery)
-- `user_sources.feeds` — RSS/Atom feeds
+- `user_sources.stocks` — ticker watchlist (e.g., `GOOGL`, `SPY`, `XEQT.TO`, `^GSPTSE`) for the Market Movements table
+- `user_sources.feeds` — RSS/RDF/Atom feeds
 - `user_sources.urls` — specific web pages or changelogs
 - `user_sources.local_paths` — local directories, markdown notes, or git repos
 - `agent_discovery` — guidance, domain preferences, and max discovered items
 
-### 3. Generate a report
-Interactive (inside `agy` in this directory):
+### 3. Generate a report (or build initial empty site)
+Initialize the static site before the first report:
+```bash
+python3 scripts/build_site.py
+```
+Generate interactively inside `agy`:
 ```text
 Generate today's daily report
 ```
-Or headless from the shell:
+Or run headless from the shell:
 ```bash
 ./scripts/run_report.sh
 ```
 
 ### 4. Host reports locally
-Run manually:
+Run manually (defaults to loopback `127.0.0.1:8787`; pass `--host 0.0.0.0` only if you want LAN access):
 ```bash
-python3 scripts/serve.py --host 0.0.0.0 --port 8787
+python3 scripts/serve.py --host 127.0.0.1 --port 8787
 ```
 Or install as a persistent user `systemd` service:
 ```bash
@@ -62,7 +71,7 @@ cp deploy/daily-report-web.service ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user enable --now daily-report-web.service
 ```
-Then open `http://<server-ip>:8787/` (or `http://127.0.0.1:8787/`).
+Then open `http://127.0.0.1:8787/`.
 
 ### 5. Schedule daily runs
 **Option A — `systemd` user timer (recommended on Debian):**
@@ -78,3 +87,8 @@ systemctl --user list-timers
 **Option B — `cron`:** See `deploy/cron.example`.
 
 **Option C — Antigravity Sidecar:** Copy `deploy/sidecar.json.example` to `~/.gemini/config/sidecars/daily-report/sidecar.json`.
+
+### 6. Run tests
+```bash
+python3 -m unittest discover -s tests -v
+```

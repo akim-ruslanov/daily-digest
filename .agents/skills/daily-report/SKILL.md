@@ -1,52 +1,58 @@
 ---
 name: daily-report
 description: >-
-  Generate today's daily briefing HTML report from user-configured sources and
-  agent-discovered resources, then rebuild the locally hosted site index. Use
-  when asked to generate, run, or refresh the daily report.
+  Generate today's daily briefing report from user-configured sources and
+  agent-discovered resources, then rebuild the locally hosted static HTML site.
+  Use when asked to generate, run, or refresh the daily report.
 ---
 
 # Daily Report Generation Procedure
 
-Follow these steps in order to produce today's HTML report.
+Follow these steps in order to produce today's daily report.
 
-## 1. Read Configuration & Prior Context
+## 1. Gather Snapshot & Prior Context
 
-1. Read `config/sources.json` to load report settings, `user_sources`, and `agent_discovery` preferences.
-2. Check `site/reports/` for the most recent existing report (`YYYY-MM-DD.html`). If one exists, skim its headlines so you avoid duplicating already-covered items unless there is a new development.
-
-## 2. Gather User-Provided Sources
-
-1. Run the snapshot helper to fetch configured RSS/Atom feeds and inspect configured local paths/git repos:
+1. Run the source snapshotter:
    ```bash
    python3 scripts/fetch_sources.py
    ```
-2. For any entries in `user_sources.urls`, inspect their latest content via web search or appropriate tools.
+   This reads `config/sources.json`, resolves today's date (`today`) in `report.timezone`, concurrently fetches all configured `stocks`, `feeds`, `urls`, and `local_paths` (using `report.lookback_hours`), and includes `prior_report` (the latest report's covered titles and URLs) for deduplication.
+2. Review `prior_report.covered_items` so you avoid repeating previously covered stories unless there is a meaningful update.
+3. For configured `stocks`, use the returned prices and 1D/5D percentage moves to populate `markets`, and do quick targeted web searches for notable movers or broader market context (e.g., TSX drivers). If a quote fetch failed, check current price/change via web search or note the error in `notes`.
+4. If any configured `urls` failed to fetch or need deeper context (e.g., JS-rendered pages), supplement them via web search.
 
-## 3. Discover Additional Resources
+## 2. Discover Additional Resources
 
 If `agent_discovery.enabled` is `true`:
-1. For each topic in `user_sources.topics`, perform targeted web searches focusing on recent developments within `report.lookback_hours` (typically the last 24–36 hours).
+1. For each topic in `topics`, perform targeted web searches focusing on recent developments within `report.lookback_hours`.
 2. Respect `agent_discovery.preferred_domains`, `excluded_domains`, and `max_discovered_items`.
 3. Prioritize primary sources (official blogs, release notes, advisories, technical writeups) over low-signal summaries.
 
-## 4. Write the HTML Report
+## 3. Write the Structured JSON Report
 
-1. Determine today's date in `report.timezone` (e.g., `YYYY-MM-DD`).
-2. Follow the exact structure and CSS classes in `templates/report.html`:
-   - Include `<meta name="report-date" content="YYYY-MM-DD">` and a crisp 1-sentence `<meta name="report-summary" content="...">`.
-   - Open with an **Executive Summary** (3–5 high-signal bullet takeaways).
-   - Group cards by topic section (`<section class="topic-section">`).
-   - Label each card with either `badge-user` (`User Source`) or `badge-agent` (`Agent Discovered`).
-   - Keep each summary concise (2–4 sentences explaining what happened and why it matters) with clickable source links and publication dates.
-   - If a configured source failed to fetch, note it briefly in a "Source Status / Notes" section at the bottom rather than failing silently.
-3. Save the file to `site/reports/YYYY-MM-DD.html`.
+1. Follow the exact schema in `templates/report.example.json`:
+   - `date`: `"YYYY-MM-DD"` matching `today` from the snapshot (and the filename).
+   - `title`: e.g. `"<report.title> — YYYY-MM-DD"`.
+   - `generated_at`: human-readable local timestamp in `report.timezone`.
+   - `summary`: crisp 1-sentence highlight summary.
+   - `executive_summary`: 3–5 high-signal bullet takeaways (plain text).
+   - `markets`: optional array of tracked stock/index snapshots (`symbol`, `name`, `price`, `currency`, `change_pct`, `five_day_change_pct`, short `note`, `url`) rendered as a compact Market Movements table.
+   - `sections`: array of `{ "name": "...", "items": [...] }` grouped by topic (respect `report.max_items_per_section`), where each item has:
+     - `title`: concise item headline
+     - `url`: `http://` or `https://` source URL (omit or `null` only for local files/repos)
+     - `source_type`: `"user"` or `"agent"`
+     - `source_name`: feed, publication, or local path/repo name
+     - `published`: publication date (`YYYY-MM-DD` when known)
+     - `summary`: 2–4 plain-text sentences explaining what happened and why it matters
+   - `notes`: list of brief notes for any configured sources that failed to fetch (never fail silently).
+2. Save the file to `data/reports/YYYY-MM-DD.json`.
 
-## 5. Rebuild Index & Verify
+## 4. Build Site & Verify
 
 1. Run:
    ```bash
-   python3 scripts/build_index.py
+   python3 scripts/build_site.py
    ```
-2. Confirm `site/reports/YYYY-MM-DD.html`, `site/index.html`, and `site/latest.html` exist and are non-empty.
+   This validates every JSON report, renders `site/reports/YYYY-MM-DD.html` with safe HTML escaping, and atomically updates `site/index.html` and `site/latest.html`.
+2. Confirm `build_site.py` exits with code `0` and that `site/reports/YYYY-MM-DD.html`, `site/index.html`, and `site/latest.html` exist.
 3. Return a short terminal summary listing the report path, item counts (user-provided vs. agent-discovered), and any fetch errors.

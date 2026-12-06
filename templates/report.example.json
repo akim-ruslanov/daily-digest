@@ -1,0 +1,46 @@
+{
+  "date": "YYYY-MM-DD",
+  "title": "Daily Briefing — YYYY-MM-DD",
+  "generated_at": "YYYY-MM-DD 07:30 MDT",
+  "summary": "One-sentence summary of today's highlights.",
+  "executive_summary": [
+    "Key takeaway 1",
+    "Key takeaway 2"
+  ],
+  "markets": [
+    {
+      "symbol": "GOOGL",
+      "name": "Alphabet",
+      "price": 192.45,
+      "currency": "USD",
+      "change_pct": 1.35,
+      "five_day_change_pct": 2.8,
+      "note": "Brief catalyst or market context.",
+      "url": "https://finance.yahoo.com/quote/GOOGL/"
+    }
+  ],
+  "sections": [
+    {
+      "name": "Topic Name",
+      "items": [
+        {
+          "title": "Item Title",
+          "url": "https://example.com/article",
+          "source_type": "user",
+          "source_name": "Example Feed",
+          "published": "YYYY-MM-DD",
+          "summary": "Concise 2-4 sentence explanation of what happened and why it matters."
+        },
+        {
+          "title": "Discovered Item Title",
+          "url": "https://example.org/release",
+          "source_type": "agent",
+          "source_name": "Official Blog",
+          "published": "YYYY-MM-DD",
+          "summary": "Concise 2-4 sentence explanation of what happened and why it matters."
+        }
+      ]
+    }
+  ],
+  "notes": []
+}

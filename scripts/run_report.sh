@@ -5,12 +5,19 @@ PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LOG_DIR="${PROJECT_DIR}/logs"
 mkdir -p "${LOG_DIR}"
 
-DATE_STR="$(date +%Y-%m-%d)"
+cd "${PROJECT_DIR}"
+
+LOCK_FILE="${LOG_DIR}/.run_report.lock"
+exec 9>"${LOCK_FILE}"
+if ! flock -n 9; then
+  echo "[$(date -Is)] Another daily report run is already in progress; skipping." >&2
+  exit 0
+fi
+
+DATE_STR="$(python3 scripts/common.py --today)"
 LOG_FILE="${LOG_DIR}/${DATE_STR}.log"
 
-PROMPT="Follow the daily-report skill (.agents/skills/daily-report/SKILL.md) to generate today's HTML daily report (${DATE_STR}) from config/sources.json plus newly discovered high-signal resources, save it to site/reports/${DATE_STR}.html, and rebuild the site index with python3 scripts/build_index.py."
-
-cd "${PROJECT_DIR}"
+PROMPT="Follow the daily-report skill (.agents/skills/daily-report/SKILL.md) to generate today's structured daily report (${DATE_STR}) from config/sources.json plus newly discovered high-signal resources, save it to data/reports/${DATE_STR}.json, and rebuild the HTML site with python3 scripts/build_site.py."
 
 ARGS=(
   -p "${PROMPT}"
@@ -32,6 +39,10 @@ if [[ "${AGY_UNATTENDED:-0}" == "1" ]]; then
   ARGS+=(--dangerously-skip-permissions)
 fi
 
-echo "[$(date -Is)] Starting daily report generation..." | tee -a "${LOG_FILE}"
+echo "[$(date -Is)] Starting daily report generation for ${DATE_STR}..." | tee -a "${LOG_FILE}"
+set +e
 agy "${ARGS[@]}" 2>&1 | tee -a "${LOG_FILE}"
-echo "[$(date -Is)] Finished daily report generation." | tee -a "${LOG_FILE}"
+STATUS="${PIPESTATUS[0]}"
+set -e
+echo "[$(date -Is)] Finished daily report generation (exit=${STATUS})." | tee -a "${LOG_FILE}"
+exit "${STATUS}"

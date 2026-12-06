@@ -4,13 +4,12 @@ This repository generates daily HTML briefing reports using `agy` and hosts them
 
 ## Core Conventions
 
-1. **Sources**: Combine user-provided sources from `config/sources.json` (`feeds`, `urls`, `local_paths`, `topics`) with self-discovered recent primary sources matching `topics` and `agent_discovery` rules.
+1. **Sources**: Combine user-provided sources from `config/sources.json` (`stocks`, `feeds`, `urls`, `local_paths`, `topics`) with self-discovered recent primary sources matching `topics` and `agent_discovery` rules.
 2. **Attribution & Labeling**:
-   - Every item MUST link to its source URL (or clearly name the local path/repo).
-   - Tag user-provided items with `<span class="badge badge-user">User Source</span>` and self-discovered items with `<span class="badge badge-agent">Agent Discovered</span>`.
-3. **Deduplication**: Always inspect the most recent prior report in `site/reports/` (if any) before writing today's report. Do not repeat previously covered stories unless there is a meaningful update.
-4. **Output Format**:
-   - Write each daily report to `site/reports/YYYY-MM-DD.html` using `templates/report.html` as the structural template and linking `../assets/style.css`.
-   - Always set `<meta name="report-date" content="YYYY-MM-DD">` and `<meta name="report-summary" content="...">`.
-   - Escape HTML entities properly and avoid raw unescaped external snippets.
-5. **Index Rebuild**: After writing a report, always run `python3 scripts/build_index.py` so `site/index.html` and `site/latest.html` stay up to date.
+   - Every item MUST include its `http(s)` `url` (or omit `url` and clearly name the local path/repo in `source_name`).
+   - Set `"source_type": "user"` for user-provided sources and `"source_type": "agent"` for self-discovered items.
+3. **Deduplication**: Check `prior_report` in the `fetch_sources.py` snapshot (loaded from the most recent `data/reports/YYYY-MM-DD.json`) before writing today's report. Do not repeat previously covered stories unless there is a meaningful update.
+4. **Structured Output Contract**:
+   - Write each daily report as structured JSON to `data/reports/YYYY-MM-DD.json` matching `templates/report.example.json` (plain text fields — do NOT hand-author HTML).
+   - Never write HTML directly into `site/`; all HTML files under `site/` are deterministically generated.
+5. **Site Build**: After writing `data/reports/YYYY-MM-DD.json`, always run `python3 scripts/build_site.py` so `site/reports/YYYY-MM-DD.html`, `site/index.html`, and `site/latest.html` are validated and rebuilt atomically.

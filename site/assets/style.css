@@ -10,6 +10,10 @@
   --user-badge-fg: #047857;
   --agent-badge-bg: #f5f3ff;
   --agent-badge-fg: #6d28d9;
+  --up-bg: #ecfdf5;
+  --up-fg: #047857;
+  --down-bg: #fef2f2;
+  --down-fg: #b91c1c;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -25,6 +29,10 @@
     --user-badge-fg: #6ee7b7;
     --agent-badge-bg: #3b0764;
     --agent-badge-fg: #d8b4fe;
+    --up-bg: #064e3b;
+    --up-fg: #6ee7b7;
+    --down-bg: #450a0a;
+    --down-fg: #fca5a5;
   }
 }
 
@@ -174,6 +182,66 @@ section.topic-section h2 {
   font-size: 0.85rem;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+
+.table-wrap {
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.market-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.market-table th,
+.market-table td {
+  padding: 0.65rem 0.85rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.market-table tr:last-child td {
+  border-bottom: none;
+}
+
+.market-table th {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.market-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.delta {
+  display: inline-block;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.1rem 0.45rem;
+  border-radius: 6px;
+}
+
+.delta-up {
+  background: var(--up-bg);
+  color: var(--up-fg);
+}
+
+.delta-down {
+  background: var(--down-bg);
+  color: var(--down-fg);
+}
+
+.delta-flat {
+  color: var(--muted);
 }
 
 footer {

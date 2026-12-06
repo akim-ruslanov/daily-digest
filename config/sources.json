@@ -8,12 +8,38 @@
   "user_sources": {
     "topics": [
       {
+        "name": "Market Movements",
+        "focus": "Price action, catalysts, earnings, and notable moves for GOOGL, SPY, XEQT.TO, and broader TSX (S&P/TSX Composite)"
+      },
+      {
         "name": "AI & Developer Tools",
         "focus": "Major model releases, agent tooling, CLI/IDE updates, practical engineering writeups"
       },
       {
         "name": "Linux & Self-Hosting",
         "focus": "Debian security advisories, open-source infrastructure, self-hosted software releases"
+      }
+    ],
+    "stocks": [
+      {
+        "symbol": "GOOGL",
+        "name": "Alphabet",
+        "exchange": "NASDAQ"
+      },
+      {
+        "symbol": "SPY",
+        "name": "SPDR S&P 500 ETF",
+        "exchange": "NYSE Arca"
+      },
+      {
+        "symbol": "XEQT.TO",
+        "name": "iShares Core Equity ETF",
+        "exchange": "TSX"
+      },
+      {
+        "symbol": "^GSPTSE",
+        "name": "S&P/TSX Composite Index",
+        "exchange": "TSX"
       }
     ],
     "feeds": [

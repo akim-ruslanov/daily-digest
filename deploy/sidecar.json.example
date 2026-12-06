@@ -4,14 +4,14 @@
   "restart_policy": "always",
   "args": [
     "CRON_TZ=America/Denver 30 7 * * *",
-    "agy",
-    "-p",
-    "Follow .agents/skills/daily-report/SKILL.md in /home/mika/code/daily-report to generate today's HTML report and rebuild site/index.html."
+    "/home/mika/code/daily-report/scripts/run_report.sh"
   ],
   "access_grants": [
+    "command(python3 scripts/common.py --today)",
     "command(python3 scripts/fetch_sources.py)",
-    "command(python3 scripts/build_index.py)",
+    "command(python3 scripts/build_site.py)",
     "read_file(/home/mika/code/daily-report)",
+    "write_file(/home/mika/code/daily-report/data/reports)",
     "write_file(/home/mika/code/daily-report/site)"
   ]
 }
