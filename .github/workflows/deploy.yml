@@ -1,0 +1,65 @@
+name: CI & Deploy to Coolify
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Force rebuild without Docker cache in Coolify'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: Build & Test
+    runs-on: ubuntu-latest
+    concurrency:
+      group: ci-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Check shell script syntax
+        run: bash -n scripts/run_report.sh
+
+      - name: Build Docker image
+        run: docker build -t daily-report:ci .
+
+      - name: Smoke-test container
+        run: |
+          docker run -d --name dr-ci -p 18790:8790 daily-report:ci
+          for i in $(seq 1 15); do
+            if curl -fsS http://127.0.0.1:18790/health | grep -q '"ok": true'; then
+              curl -fsS http://127.0.0.1:18790/ | grep -qi 'Daily Briefing'
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs dr-ci
+          exit 1
+
+      - name: Clean up smoke-test container
+        if: always()
+        run: docker rm -f dr-ci || true
+
+  deploy:
+    needs: ci
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    uses: akim-ruslanov/deploy_workflows/.github/workflows/deploy-coolify.yml@main
+    with:
+      app_uuid: ${{ vars.COOLIFY_APP_UUID }}
+      force: ${{ inputs.force || false }}
+    secrets: inherit

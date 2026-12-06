@@ -19,11 +19,12 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parent.parent
-CONFIG_PATH = ROOT / "config" / "sources.json"
-DATA_DIR = ROOT / "data"
+CONFIG_PATH = Path(os.environ.get("DAILY_REPORT_CONFIG", str(ROOT / "config" / "sources.json"))).expanduser()
+DATA_DIR = Path(os.environ.get("DAILY_REPORT_DATA_DIR", str(ROOT / "data"))).expanduser()
 REPORT_DATA_DIR = DATA_DIR / "reports"
-SITE_DIR = ROOT / "site"
+SITE_DIR = Path(os.environ.get("DAILY_REPORT_SITE_DIR", str(ROOT / "site"))).expanduser()
 SITE_REPORTS_DIR = SITE_DIR / "reports"
+DEFAULT_PORT = 8790
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _WHITESPACE_RE = re.compile(r"\s+")

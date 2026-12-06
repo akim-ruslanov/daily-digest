@@ -14,8 +14,23 @@ if ! flock -n 9; then
   exit 0
 fi
 
+SYNC_NOTE=""
+if [[ "${DAILY_REPORT_AUTO_PULL:-0}" == "1" ]] && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  if git remote get-url origin >/dev/null 2>&1; then
+    if git diff --quiet && git diff --cached --quiet; then
+      SYNC_NOTE="$(git pull --ff-only origin main 2>&1 || true)"
+    else
+      SYNC_NOTE="Working tree has local tracked changes; skipped git pull."
+    fi
+  fi
+fi
+
 DATE_STR="$(python3 scripts/common.py --today)"
 LOG_FILE="${LOG_DIR}/${DATE_STR}.log"
+
+if [[ -n "${SYNC_NOTE}" ]]; then
+  echo "[$(date -Is)] Git sync: ${SYNC_NOTE}" | tee -a "${LOG_FILE}"
+fi
 
 PROMPT="Follow the daily-report skill (.agents/skills/daily-report/SKILL.md) to generate today's structured daily report (${DATE_STR}) from config/sources.json plus newly discovered high-signal resources, save it to data/reports/${DATE_STR}.json, and rebuild the HTML site with python3 scripts/build_site.py."
 

@@ -1,0 +1,14 @@
+services:
+  daily-report:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8790}:8790"
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8790
+      DAILY_REPORT_DATA_DIR: /data
+      DAILY_REPORT_SITE_DIR: /app/site
+    volumes:
+      # Read-only mount of host report JSONs written by the agy agent timer
+      - ${DAILY_REPORT_HOST_DATA:-./data}:/data:ro

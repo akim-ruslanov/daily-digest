@@ -6,7 +6,7 @@ After=network.target
 Type=simple
 WorkingDirectory=/home/mika/code/daily-report
 # Change --host to 0.0.0.0 only if you intentionally want LAN access without a reverse proxy.
-ExecStart=/usr/bin/python3 /home/mika/code/daily-report/scripts/serve.py --host 127.0.0.1 --port 8787
+ExecStart=/usr/bin/python3 /home/mika/code/daily-report/scripts/serve.py --host 127.0.0.1 --port 8790 --watch
 Restart=on-failure
 RestartSec=5
 

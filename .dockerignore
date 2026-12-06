@@ -1,0 +1,13 @@
+.git
+.github
+logs
+tests
+deploy
+data/reports/*.json
+site/index.html
+site/latest.html
+site/reports/*.html
+__pycache__
+*.pyc
+.DS_Store
+.env

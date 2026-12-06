@@ -14,10 +14,14 @@ daily-report/
 ├── data/reports/                       # Generated YYYY-MM-DD.json reports (gitignored)
 ├── scripts/
 │   ├── common.py                       # Shared config loader, timezone/date, HTML & atomic IO helpers
-│   ├── fetch_sources.py                # Concurrent stdlib RSS/RDF/Atom, URL & local path/git snapshotter
+│   ├── fetch_sources.py                # Concurrent stdlib stocks, RSS/RDF/Atom, URL & local path snapshotter
 │   ├── build_site.py                   # Validates JSON reports and renders site HTML atomically
-│   ├── serve.py                        # Hardened local HTTP server (default 127.0.0.1:8787)
-│   └── run_report.sh                   # Single canonical headless agy runner (TZ-aware, flock, logging)
+│   ├── serve.py                        # Hardened local HTTP server (default port 8790, /health, --watch)
+│   └── run_report.sh                   # Single canonical headless agy runner (TZ-aware, flock, auto-pull, logging)
+├── Dockerfile                          # Minimal Python 3.13 container for Coolify / Docker self-hosting
+├── docker-compose.yml                  # Local Docker Compose setup (port 8790, ./data:/data:ro)
+├── .github/workflows/deploy.yml        # CI tests + Docker smoke test + Coolify deploy via deploy_workflows
+├── SELF_HOSTING.md                     # Coolify + Tailscale + host agy timer setup guide
 ├── site/                               # Hosted static site root
 │   ├── assets/style.css
 │   ├── reports/                        # Rendered YYYY-MM-DD.html reports (gitignored)
@@ -59,10 +63,16 @@ Or run headless from the shell:
 ./scripts/run_report.sh
 ```
 
-### 4. Host reports locally
-Run manually (defaults to loopback `127.0.0.1:8787`; pass `--host 0.0.0.0` only if you want LAN access):
+### 4. Host reports locally (or deploy via Coolify)
+See [SELF_HOSTING.md](SELF_HOSTING.md) for the full **Coolify + Tailscale + GitHub Actions deploy-on-push** setup (matching `easy-drop-in`).
+
+Run manually (defaults to loopback `127.0.0.1:8790`; pass `--host 0.0.0.0` only if you want LAN access):
 ```bash
-python3 scripts/serve.py --host 127.0.0.1 --port 8787
+python3 scripts/serve.py --host 127.0.0.1 --port 8790 --watch
+```
+Or with Docker Compose:
+```bash
+docker compose up --build -d
 ```
 Or install as a persistent user `systemd` service:
 ```bash
@@ -71,7 +81,7 @@ cp deploy/daily-report-web.service ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user enable --now daily-report-web.service
 ```
-Then open `http://127.0.0.1:8787/`.
+Then open `http://127.0.0.1:8790/`.
 
 ### 5. Schedule daily runs
 **Option A — `systemd` user timer (recommended on Debian):**
