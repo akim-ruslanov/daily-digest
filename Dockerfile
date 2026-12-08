@@ -10,7 +10,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-RUN useradd --system --uid 10001 --no-create-home app
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 10001 --no-create-home app
 
 COPY config ./config
 COPY scripts ./scripts
@@ -24,6 +27,6 @@ USER app
 EXPOSE 8790
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD python3 -c "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\", \"8790\")}/health', timeout=3)" || exit 1
+  CMD sh -c 'curl -fsS "http://127.0.0.1:${PORT:-8790}/health" >/dev/null || exit 1'
 
 CMD ["python3", "scripts/serve.py", "--watch"]
