@@ -31,7 +31,9 @@ If `agent_discovery.enabled` is `true`:
 ## 3. Write the Structured JSON Report
 
 1. Follow the exact schema in `templates/report.example.json`:
-   - `date`: `"YYYY-MM-DD"` matching `today` from the snapshot (and the filename).
+   - `date`: `"YYYY-MM-DD"` matching `today` from the snapshot (and the filename prefix).
+   - `kind`: `"daily"` for scheduled daily briefings (`data/reports/YYYY-MM-DD.json`), or `"one-off"` for ad-hoc code walkthroughs / deep dives (`data/reports/YYYY-MM-DD-<slug>.json`).
+   - `tags`: optional list of short lowercase topic tags (especially useful on `"one-off"` reports, e.g. `["python", "walkthrough"]`).
    - `title`: e.g. `"<report.title> — YYYY-MM-DD"`.
    - `generated_at`: human-readable local timestamp in `report.timezone`.
    - `summary`: crisp 1-sentence highlight summary.
@@ -45,7 +47,7 @@ If `agent_discovery.enabled` is `true`:
      - `published`: publication date (`YYYY-MM-DD` when known)
      - `summary`: 2–4 plain-text sentences explaining what happened and why it matters
    - `notes`: list of brief notes for any configured sources that failed to fetch (never fail silently).
-2. Save the file to `data/reports/YYYY-MM-DD.json`.
+2. Save scheduled daily briefings to `data/reports/YYYY-MM-DD.json` (`"kind": "daily"`), and ad-hoc deep dives / code walkthroughs to `data/reports/YYYY-MM-DD-<slug>.json` (`"kind": "one-off"`).
 
 ## 4. Build Site & Verify
 
@@ -53,6 +55,6 @@ If `agent_discovery.enabled` is `true`:
    ```bash
    python3 scripts/build_site.py
    ```
-   This validates every JSON report, renders `site/reports/YYYY-MM-DD.html` with safe HTML escaping, and atomically updates `site/index.html` and `site/latest.html`.
-2. Confirm `build_site.py` exits with code `0` and that `site/reports/YYYY-MM-DD.html`, `site/index.html`, and `site/latest.html` exist.
+   This validates every JSON report, renders `site/reports/<stem>.html` with safe HTML escaping, and atomically updates `site/index.html`, `site/daily.html`, `site/one-offs.html`, and `site/latest.html` (which points to the newest daily report).
+2. Confirm `build_site.py` exits with code `0` and that the rendered report HTML plus `site/index.html`, `site/daily.html`, `site/one-offs.html`, and `site/latest.html` exist.
 3. Return a short terminal summary listing the report path, item counts (user-provided vs. agent-discovered), and any fetch errors.

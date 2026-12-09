@@ -34,10 +34,19 @@ from common import (
 )
 
 SourceType = Literal["user", "agent"]
+ReportKind = Literal["daily", "one-off"]
 AnnotationKind = Literal["info", "tip", "important", "warn"]
 _BADGE_MAP: dict[SourceType, tuple[str, str]] = {
     "user": ("badge-user", "User Source"),
     "agent": ("badge-agent", "Agent Discovered"),
+}
+_REPORT_KIND_ALIASES: dict[str, ReportKind] = {
+    "daily": "daily",
+    "one-off": "one-off",
+    "one_off": "one-off",
+    "oneoff": "one-off",
+    "deep-dive": "one-off",
+    "walkthrough": "one-off",
 }
 _ANNOTATION_KINDS: frozenset[str] = frozenset({"info", "tip", "important", "warn"})
 
@@ -126,6 +135,8 @@ class Report:
     markets: list[MarketMovement] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     slug: str = ""
+    kind: ReportKind = "daily"
+    tags: list[str] = field(default_factory=list)
 
     @property
     def stem(self) -> str:
@@ -138,6 +149,22 @@ class Report:
     @property
     def href(self) -> str:
         return f"reports/{self.filename}"
+
+    @property
+    def has_code_blocks(self) -> bool:
+        return any(item.code_blocks for section in self.sections for item in section.items)
+
+    @property
+    def category_label(self) -> str:
+        if self.kind == "daily":
+            return "Daily Report"
+        return "Code Walkthrough" if self.has_code_blocks else "One-Off Report"
+
+    @property
+    def category_badge_class(self) -> str:
+        if self.kind == "daily":
+            return "badge-daily"
+        return "badge-walkthrough" if self.has_code_blocks else "badge-one-off"
 
 
 def _req_str(obj: dict[str, Any], key: str, ctx: str) -> str:
@@ -441,6 +468,24 @@ def parse_report_data(
     markets = _parse_markets(raw, ctx)
     notes = _opt_str_list(raw, "notes", ctx)
 
+    raw_kind = raw.get("kind")
+    if raw_kind is None or str(raw_kind).strip() == "":
+        kind: ReportKind = "one-off" if slug else "daily"
+    else:
+        normalized = _REPORT_KIND_ALIASES.get(str(raw_kind).strip().lower())
+        if normalized is None:
+            raise ValueError(f"{ctx}: 'kind' must be 'daily' or 'one-off', got {raw_kind!r}")
+        kind = normalized
+
+    raw_tags = _opt_str_list(raw, "tags", ctx)
+    tags: list[str] = []
+    seen_tags: set[str] = set()
+    for t in raw_tags:
+        clean_tag = t.lower()
+        if clean_tag not in seen_tags:
+            seen_tags.add(clean_tag)
+            tags.append(clean_tag)
+
     raw_sections = raw.get("sections")
     if not isinstance(raw_sections, list):
         raise ValueError(f"{ctx}: 'sections' must be a list")
@@ -497,6 +542,8 @@ def parse_report_data(
         markets=markets,
         notes=notes,
         slug=slug,
+        kind=kind,
+        tags=tags,
     )
 
 
@@ -525,6 +572,51 @@ def load_reports(data_dir: Path, cfg: AppConfig) -> list[Report]:
     return reports
 
 
+def _render_tags_html(tags: list[str]) -> str:
+    if not tags:
+        return ""
+    pills = "".join(f'<span class="tag-pill">{html.escape(tag)}</span>' for tag in tags)
+    return f'<div class="tag-list">{pills}</div>'
+
+
+def _render_category_nav(*, active: str, daily_count: int, one_off_count: int, prefix: str = "") -> str:
+    tabs = [
+        ("overview", f"{prefix}index.html", "Overview", None),
+        ("daily", f"{prefix}daily.html", "Daily Reports", daily_count),
+        ("one-off", f"{prefix}one-offs.html", "One-Off Reports", one_off_count),
+    ]
+    links: list[str] = []
+    for key, href, label, count in tabs:
+        cls = "nav-tab is-active" if key == active else "nav-tab"
+        count_html = f' <span class="nav-count">{count}</span>' if count is not None else ""
+        links.append(f'<a class="{cls}" href="{html.escape(href)}">{html.escape(label)}{count_html}</a>')
+    return '<div class="site-nav">' + " ".join(links) + "</div>"
+
+
+def _render_archive_items(reports: list[Report], *, show_kind_badge: bool = True) -> str:
+    if not reports:
+        return '      <p class="meta">No reports in this category yet.</p>'
+    rows: list[str] = []
+    for r in reports:
+        badge_html = (
+            f' <span class="badge {r.category_badge_class}">{html.escape(r.category_label)}</span>'
+            if show_kind_badge
+            else ""
+        )
+        tags_html = _render_tags_html(r.tags)
+        tags_block = f"\n        {tags_html}" if tags_html else ""
+        rows.append(
+            f"""      <li>
+        <div class="archive-head">
+          <span class="archive-date">{html.escape(r.date)}</span>{badge_html}
+        </div>
+        <strong><a href="{html.escape(r.href)}">{html.escape(r.title)}</a></strong>
+        <span class="meta">{html.escape(r.summary)}</span>{tags_block}
+      </li>"""
+        )
+    return '      <ul class="archive-list">\n' + "\n".join(rows) + "\n      </ul>"
+
+
 def _render_page(
     *,
     title: str,
@@ -532,6 +624,7 @@ def _render_page(
     header_title: str,
     header_meta: str,
     body_html: str,
+    header_badges_html: str = "",
     nav_html: str = "",
     extra_meta_html: str = "",
     body_class: str = "",
@@ -541,6 +634,7 @@ def _render_page(
     safe_h1 = html.escape(header_title)
     safe_meta = html.escape(header_meta)
     safe_css = html.escape(stylesheet_href)
+    badges_block = f"\n        {header_badges_html}" if header_badges_html else ""
     nav_block = f"\n      <nav>\n        {nav_html}\n      </nav>" if nav_html else ""
     extra_meta = f"\n{extra_meta_html}" if extra_meta_html else ""
     body_attr = f' class="{html.escape(body_class)}"' if body_class else ""
@@ -558,7 +652,7 @@ def _render_page(
     <header class="site-header">
       <div>
         <h1>{safe_h1}</h1>
-        <div class="meta">{safe_meta}</div>
+        <div class="meta">{safe_meta}</div>{badges_block}
       </div>{nav_block}
     </header>
 {body_html}
@@ -574,6 +668,7 @@ def _render_page(
 def render_report(report: Report) -> str:
     extra_meta = (
         f'  <meta name="report-date" content="{html.escape(report.date)}">\n'
+        f'  <meta name="report-kind" content="{html.escape(report.kind)}">\n'
         f'  <meta name="report-summary" content="{html.escape(report.summary)}">'
     )
 
@@ -741,12 +836,28 @@ def render_report(report: Report) -> str:
     </section>"""
         )
 
+    header_badges = (
+        f'<div class="header-badges">'
+        f'<span class="badge {report.category_badge_class}">{html.escape(report.category_label)}</span>'
+        f"{_render_tags_html(report.tags)}"
+        f"</div>"
+    )
+    back_target = "../daily.html" if report.kind == "daily" else "../one-offs.html"
+    back_label = "Daily Reports" if report.kind == "daily" else "One-Off Reports"
+    nav_html = (
+        '<div class="site-nav">'
+        '<a class="nav-tab" href="../index.html">&larr; Overview</a> '
+        f'<a class="nav-tab is-active" href="{back_target}">{back_label}</a>'
+        "</div>"
+    )
+
     return _render_page(
         title=report.title,
         stylesheet_href="../assets/style.css",
         header_title=report.title,
         header_meta=f"Generated {report.generated_at}",
-        nav_html='<a href="../index.html">&larr; All Reports</a>',
+        header_badges_html=header_badges,
+        nav_html=nav_html,
         extra_meta_html=extra_meta,
         body_html="\n\n".join(blocks) + "\n",
         body_class="has-code-walkthrough" if file_links else "",
@@ -756,43 +867,135 @@ def render_report(report: Report) -> str:
 
 def render_index(reports: list[Report], cfg: AppConfig) -> str:
     updated = now_in_tz(cfg.report.timezone).strftime("%Y-%m-%d %H:%M %Z")
+    daily_reports = [r for r in reports if r.kind == "daily"]
+    one_off_reports = [r for r in reports if r.kind == "one-off"]
 
     if reports:
-        latest = reports[0]
-        latest_block = f"""    <section class="summary-box">
-      <h2>Latest Report</h2>
-      <p><a href="{html.escape(latest.href)}"><strong>{html.escape(latest.title)}</strong></a></p>
-      <p>{html.escape(latest.summary)}</p>
+        spotlight_cards: list[str] = []
+        if daily_reports:
+            latest_daily = daily_reports[0]
+            spotlight_cards.append(
+                f"""      <section class="summary-box spotlight-card spotlight-daily">
+        <div class="spotlight-kicker">Latest Daily Report &middot; {html.escape(latest_daily.date)}</div>
+        <p class="spotlight-title"><a href="{html.escape(latest_daily.href)}"><strong>{html.escape(latest_daily.title)}</strong></a></p>
+        <p>{html.escape(latest_daily.summary)}</p>
+      </section>"""
+            )
+        else:
+            spotlight_cards.append(
+                """      <section class="summary-box spotlight-card spotlight-daily">
+        <div class="spotlight-kicker">Latest Daily Report</div>
+        <p class="meta">No daily briefings yet. Run <code>./scripts/run_report.sh</code> to generate one.</p>
+      </section>"""
+            )
+
+        if one_off_reports:
+            latest_one_off = one_off_reports[0]
+            tags_html = _render_tags_html(latest_one_off.tags)
+            tags_block = f"\n        {tags_html}" if tags_html else ""
+            spotlight_cards.append(
+                f"""      <section class="summary-box spotlight-card spotlight-one-off">
+        <div class="spotlight-kicker">Latest {html.escape(latest_one_off.category_label)} &middot; {html.escape(latest_one_off.date)}</div>
+        <p class="spotlight-title"><a href="{html.escape(latest_one_off.href)}"><strong>{html.escape(latest_one_off.title)}</strong></a></p>
+        <p>{html.escape(latest_one_off.summary)}</p>{tags_block}
+      </section>"""
+            )
+
+        grid_cls = "spotlight-grid" if len(spotlight_cards) > 1 else "spotlight-grid is-single"
+        spotlight_block = f'    <div class="{grid_cls}">\n' + "\n".join(spotlight_cards) + "\n    </div>"
+
+        daily_section = f"""    <section class="topic-section" id="daily-reports">
+      <div class="section-head">
+        <h2>Daily Reports <span class="section-count">{len(daily_reports)}</span></h2>
+        <a class="section-link" href="daily.html">View all daily &rarr;</a>
+      </div>
+{_render_archive_items(daily_reports, show_kind_badge=False)}
     </section>"""
 
-        items_html = "\n".join(
-            f"""      <li>
-        <span class="archive-date">{html.escape(r.date)}</span>
-        <strong><a href="{html.escape(r.href)}">{html.escape(r.title)}</a></strong>
-        <span class="meta">{html.escape(r.summary)}</span>
-      </li>"""
-            for r in reports
-        )
-        archive_block = f'      <ul class="archive-list">\n{items_html}\n      </ul>'
+        one_off_section = f"""    <section class="topic-section" id="one-off-reports">
+      <div class="section-head">
+        <h2>One-Off Reports &amp; Walkthroughs <span class="section-count">{len(one_off_reports)}</span></h2>
+        <a class="section-link" href="one-offs.html">View all one-offs &rarr;</a>
+      </div>
+{_render_archive_items(one_off_reports, show_kind_badge=True)}
+    </section>"""
+
+        body_html = f"{spotlight_block}\n\n{daily_section}\n\n{one_off_section}\n"
     else:
-        latest_block = """    <section class="summary-box">
+        body_html = """    <section class="summary-box">
       <h2>No Reports Yet</h2>
       <p>Run <code>./scripts/run_report.sh</code> to generate your first daily report.</p>
-    </section>"""
-        archive_block = '      <p class="meta">Generated HTML reports will appear here automatically.</p>'
-
-    body_html = f"""{latest_block}
+    </section>
 
     <section class="topic-section">
       <h2>Archive</h2>
-{archive_block}
+      <p class="meta">Generated HTML reports will appear here automatically.</p>
     </section>
 """
+
+    nav_html = _render_category_nav(
+        active="overview",
+        daily_count=len(daily_reports),
+        one_off_count=len(one_off_reports),
+    )
+    meta_summary = (
+        f"{len(daily_reports)} daily · {len(one_off_reports)} one-off · Updated {updated}"
+        if reports
+        else f"0 report(s) · Updated {updated}"
+    )
     return _render_page(
         title=cfg.report.title,
         stylesheet_href="assets/style.css",
         header_title=cfg.report.title,
-        header_meta=f"{len(reports)} report(s) · Updated {updated}",
+        header_meta=meta_summary,
+        nav_html=nav_html,
+        body_html=body_html,
+    )
+
+
+def render_category_page(
+    reports: list[Report],
+    cfg: AppConfig,
+    *,
+    kind: ReportKind,
+    daily_count: int,
+    one_off_count: int,
+) -> str:
+    updated = now_in_tz(cfg.report.timezone).strftime("%Y-%m-%d %H:%M %Z")
+    filtered = [r for r in reports if r.kind == kind]
+    is_daily = kind == "daily"
+    heading = "Daily Reports" if is_daily else "One-Off Reports & Walkthroughs"
+    subtitle = (
+        "Scheduled daily market, tech, and infrastructure briefings."
+        if is_daily
+        else "Ad-hoc code walkthroughs, architecture reviews, and deep dives."
+    )
+    empty_hint = (
+        "Run <code>./scripts/run_report.sh</code> to generate today's daily report."
+        if is_daily
+        else "Save a slugged JSON file like <code>data/reports/YYYY-MM-DD-topic.json</code> with <code>\"kind\": \"one-off\"</code>."
+    )
+    archive_html = (
+        _render_archive_items(filtered, show_kind_badge=not is_daily)
+        if filtered
+        else f'      <p class="meta">No reports yet. {empty_hint}</p>'
+    )
+    body_html = f"""    <section class="topic-section">
+      <p class="meta category-intro">{html.escape(subtitle)}</p>
+{archive_html}
+    </section>
+"""
+    nav_html = _render_category_nav(
+        active="daily" if is_daily else "one-off",
+        daily_count=daily_count,
+        one_off_count=one_off_count,
+    )
+    return _render_page(
+        title=f"{heading} — {cfg.report.title}",
+        stylesheet_href="assets/style.css",
+        header_title=heading,
+        header_meta=f"{len(filtered)} report(s) · Updated {updated}",
+        nav_html=nav_html,
         body_html=body_html,
     )
 
@@ -833,8 +1036,31 @@ def build_site(
         if existing.name not in expected_filenames:
             existing.unlink()
 
+    daily_reports = [r for r in reports if r.kind == "daily"]
+    one_off_reports = [r for r in reports if r.kind == "one-off"]
+
     atomic_write_text(site_dir / "index.html", render_index(reports, cfg))
-    latest_target = reports[0].href if reports else "index.html"
+    atomic_write_text(
+        site_dir / "daily.html",
+        render_category_page(
+            reports,
+            cfg,
+            kind="daily",
+            daily_count=len(daily_reports),
+            one_off_count=len(one_off_reports),
+        ),
+    )
+    atomic_write_text(
+        site_dir / "one-offs.html",
+        render_category_page(
+            reports,
+            cfg,
+            kind="one-off",
+            daily_count=len(daily_reports),
+            one_off_count=len(one_off_reports),
+        ),
+    )
+    latest_target = daily_reports[0].href if daily_reports else (reports[0].href if reports else "index.html")
     atomic_write_text(site_dir / "latest.html", render_latest_redirect(latest_target))
     return reports
 

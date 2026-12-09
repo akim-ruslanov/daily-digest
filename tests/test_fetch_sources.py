@@ -129,6 +129,18 @@ class TestFetchSources(unittest.TestCase):
                 json.dumps({"date": "2026-12-03", "title": "Older", "sections": []}),
                 encoding="utf-8",
             )
+            # Newer one-off reports should not override the prior daily report for deduplication
+            (data_dir / "2026-12-08-personal-agent.json").write_text(
+                json.dumps(
+                    {
+                        "date": "2026-12-08",
+                        "kind": "one-off",
+                        "title": "Code Walkthrough",
+                        "sections": [{"name": "Code", "items": [{"title": "Walkthrough", "url": None}]}],
+                    }
+                ),
+                encoding="utf-8",
+            )
             prior = fetch_sources.load_prior_report_context(data_dir)
             self.assertIsNotNone(prior)
             assert prior is not None

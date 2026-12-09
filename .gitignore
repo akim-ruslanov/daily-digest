@@ -3,7 +3,10 @@ __pycache__/
 *.pyc
 .DS_Store
 .env
+docs/
 data/reports/*.json
 site/index.html
+site/daily.html
+site/one-offs.html
 site/latest.html
 site/reports/*.html

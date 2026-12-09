@@ -160,23 +160,43 @@ class TestBuildSite(unittest.TestCase):
             data_dir.mkdir(parents=True)
             _write_config(cfg)
 
-            first = _sample_report("2026-12-08", "Morning personal agent report.")
-            first["title"] = "Personal Agent Walkthrough"
+            first = _sample_report("2026-12-08", "Morning daily briefing.")
+            first["title"] = "Daily Briefing — 2026-12-08"
             first["generated_at"] = "2026-12-08 09:00 MST"
 
             second = _sample_report("2026-12-08", "Evening Cursor plugins report.")
             second["title"] = "Cursor Plugins Skills"
             second["generated_at"] = "2026-12-08 23:10 MST"
+            second["tags"] = ["cursor", "plugins"]
 
             (data_dir / "2026-12-08.json").write_text(json.dumps(first), encoding="utf-8")
             (data_dir / "2026-12-08-cursor-plugins.json").write_text(json.dumps(second), encoding="utf-8")
 
             reports = build_site.build_site(config_path=cfg, data_dir=data_dir, site_dir=site_dir)
             self.assertEqual([r.filename for r in reports], ["2026-12-08-cursor-plugins.html", "2026-12-08.html"])
+            self.assertEqual([r.kind for r in reports], ["one-off", "daily"])
             self.assertTrue((site_dir / "reports" / "2026-12-08.html").exists())
             self.assertTrue((site_dir / "reports" / "2026-12-08-cursor-plugins.html").exists())
+
+            # latest.html stays pointed at the newest daily report rather than getting hijacked by a one-off
             latest_html = (site_dir / "latest.html").read_text(encoding="utf-8")
-            self.assertIn("url=reports/2026-12-08-cursor-plugins.html", latest_html)
+            self.assertIn("url=reports/2026-12-08.html", latest_html)
+
+            # Separate category pages cleanly isolate daily vs one-off reports
+            daily_html = (site_dir / "daily.html").read_text(encoding="utf-8")
+            self.assertIn("Daily Briefing — 2026-12-08", daily_html)
+            self.assertNotIn("Cursor Plugins Skills", daily_html)
+
+            one_offs_html = (site_dir / "one-offs.html").read_text(encoding="utf-8")
+            self.assertIn("Cursor Plugins Skills", one_offs_html)
+            self.assertIn("One-Off Report", one_offs_html)
+            self.assertIn("cursor", one_offs_html)
+            self.assertNotIn("Daily Briefing — 2026-12-08", one_offs_html)
+
+            index_html = (site_dir / "index.html").read_text(encoding="utf-8")
+            self.assertIn("Latest Daily Report", index_html)
+            self.assertIn("Latest One-Off Report", index_html)
+            self.assertIn("One-Off Reports &amp; Walkthroughs", index_html)
 
     def test_renders_ide_code_blocks_annotations_and_escapes_html(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -240,6 +260,32 @@ class TestBuildSite(unittest.TestCase):
                 }
             ]
             (data_dir / "2026-12-08.json").write_text(json.dumps(bad), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                build_site.build_site(config_path=cfg, data_dir=data_dir, site_dir=site_dir)
+
+    def test_code_walkthrough_badge_and_invalid_kind_rejection(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cfg = root / "sources.json"
+            data_dir = root / "data" / "reports"
+            site_dir = root / "site"
+            data_dir.mkdir(parents=True)
+            _write_config(cfg)
+
+            wt = _sample_report("2026-12-09", "Walkthrough summary.")
+            wt["kind"] = "one-off"
+            wt["sections"][0]["items"][0]["code_blocks"] = [
+                {"file": "src/main.py", "language": "python", "start_line": 1, "code": "print('ok')"}
+            ]
+            (data_dir / "2026-12-09-walkthrough.json").write_text(json.dumps(wt), encoding="utf-8")
+
+            build_site.build_site(config_path=cfg, data_dir=data_dir, site_dir=site_dir)
+            one_offs_html = (site_dir / "one-offs.html").read_text(encoding="utf-8")
+            self.assertIn("Code Walkthrough", one_offs_html)
+
+            bad = _sample_report("2026-12-09")
+            bad["kind"] = "unknown-category"
+            (data_dir / "2026-12-09-walkthrough.json").write_text(json.dumps(bad), encoding="utf-8")
             with self.assertRaises(ValueError):
                 build_site.build_site(config_path=cfg, data_dir=data_dir, site_dir=site_dir)
 

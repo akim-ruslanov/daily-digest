@@ -1,5 +1,7 @@
 {
   "date": "YYYY-MM-DD",
+  "kind": "daily",
+  "tags": [],
   "title": "Daily Briefing — YYYY-MM-DD",
   "generated_at": "YYYY-MM-DD 07:30 MDT",
   "summary": "One-sentence summary of today's highlights.",

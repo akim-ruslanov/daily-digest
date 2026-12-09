@@ -395,27 +395,35 @@ def load_prior_report_context(data_dir: Path) -> dict[str, Any] | None:
     if not data_dir.exists():
         return None
 
-    candidates: list[tuple[str, int, str, Path]] = []
+    daily_candidates: list[tuple[str, int, str, Path, dict[str, Any]]] = []
     for path in data_dir.glob("*.json"):
         try:
-            date_str, _ = parse_report_stem(path.stem)
+            date_str, slug = parse_report_stem(path.stem)
         except ValueError:
             continue
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(raw, dict):
+            continue
+
+        raw_kind = str(raw.get("kind") or "").strip().lower()
+        effective_kind = raw_kind if raw_kind else ("one-off" if slug else "daily")
+        if effective_kind != "daily":
+            continue
+
         try:
             mtime = path.stat().st_mtime_ns
         except OSError:
             mtime = 0
-        candidates.append((date_str, mtime, path.stem, path))
+        daily_candidates.append((date_str, mtime, path.stem, path, raw))
 
-    if not candidates:
+    if not daily_candidates:
         return None
 
-    candidates.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)
-    latest_date, _, _, latest_path = candidates[0]
-    try:
-        raw = json.loads(latest_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
+    daily_candidates.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)
+    latest_date, _, _, _, raw = daily_candidates[0]
 
     covered_items = [
         {"title": item.get("title", ""), "url": item.get("url")}
