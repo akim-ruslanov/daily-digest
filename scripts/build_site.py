@@ -1062,7 +1062,6 @@ def build_site(
     daily_reports = [r for r in reports if r.kind == "daily"]
     one_off_reports = [r for r in reports if r.kind == "one-off"]
 
-    atomic_write_text(site_dir / "index.html", render_index(reports, cfg))
     atomic_write_text(
         site_dir / "daily.html",
         render_category_page(
@@ -1083,6 +1082,7 @@ def build_site(
             one_off_count=len(one_off_reports),
         ),
     )
+    atomic_write_text(site_dir / "index.html", render_index(reports, cfg))
     latest_target = daily_reports[0].href if daily_reports else (reports[0].href if reports else "index.html")
     atomic_write_text(site_dir / "latest.html", render_latest_redirect(latest_target))
     return reports

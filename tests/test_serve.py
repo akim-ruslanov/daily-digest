@@ -95,12 +95,16 @@ class TestServe(unittest.TestCase):
 
                 deadline = time.monotonic() + 3.0
                 while time.monotonic() < deadline:
-                    if (site_dir / "reports" / "2026-12-06.html").exists():
+                    if (
+                        (site_dir / "reports" / "2026-12-06.html").exists()
+                        and "Fresh morning briefing." in (site_dir / "index.html").read_text(encoding="utf-8")
+                    ):
                         break
                     time.sleep(0.05)
 
                 self.assertTrue((site_dir / "reports" / "2026-12-06.html").exists())
                 self.assertIn("Fresh morning briefing.", (site_dir / "index.html").read_text(encoding="utf-8"))
+                self.assertIn("Fresh morning briefing.", (site_dir / "daily.html").read_text(encoding="utf-8"))
             finally:
                 stop.set()
                 watcher.join(timeout=2)
