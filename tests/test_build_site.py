@@ -151,6 +151,98 @@ class TestBuildSite(unittest.TestCase):
             with self.assertRaises(ValueError):
                 build_site.build_site(config_path=cfg, data_dir=data_dir, site_dir=site_dir)
 
+    def test_supports_multiple_slugged_reports_on_same_date(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cfg = root / "sources.json"
+            data_dir = root / "data" / "reports"
+            site_dir = root / "site"
+            data_dir.mkdir(parents=True)
+            _write_config(cfg)
+
+            first = _sample_report("2026-12-08", "Morning personal agent report.")
+            first["title"] = "Personal Agent Walkthrough"
+            first["generated_at"] = "2026-12-08 09:00 MST"
+
+            second = _sample_report("2026-12-08", "Evening Cursor plugins report.")
+            second["title"] = "Cursor Plugins Skills"
+            second["generated_at"] = "2026-12-08 23:10 MST"
+
+            (data_dir / "2026-12-08.json").write_text(json.dumps(first), encoding="utf-8")
+            (data_dir / "2026-12-08-cursor-plugins.json").write_text(json.dumps(second), encoding="utf-8")
+
+            reports = build_site.build_site(config_path=cfg, data_dir=data_dir, site_dir=site_dir)
+            self.assertEqual([r.filename for r in reports], ["2026-12-08-cursor-plugins.html", "2026-12-08.html"])
+            self.assertTrue((site_dir / "reports" / "2026-12-08.html").exists())
+            self.assertTrue((site_dir / "reports" / "2026-12-08-cursor-plugins.html").exists())
+            latest_html = (site_dir / "latest.html").read_text(encoding="utf-8")
+            self.assertIn("url=reports/2026-12-08-cursor-plugins.html", latest_html)
+
+    def test_renders_ide_code_blocks_annotations_and_escapes_html(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cfg = root / "sources.json"
+            data_dir = root / "data" / "reports"
+            site_dir = root / "site"
+            data_dir.mkdir(parents=True)
+            _write_config(cfg)
+
+            report = _sample_report("2026-12-08", "IDE code walkthrough.")
+            report["sections"][0]["items"][0]["bullets"] = ["Key bullet with <tag> & quote."]
+            report["sections"][0]["items"][0]["code_blocks"] = [
+                {
+                    "file": "src/app.py",
+                    "language": "python",
+                    "start_line": 10,
+                    "code": "def greet(name: str) -> str:\n    # safe <script> comment\n    return f'hi {name}'",
+                    "annotations": [
+                        {
+                            "line": 10,
+                            "end_line": 12,
+                            "label": "Entry",
+                            "kind": "tip",
+                            "text": "Returns a formatted greeting & escapes <html/>.",
+                        }
+                    ],
+                }
+            ]
+            (data_dir / "2026-12-08.json").write_text(json.dumps(report), encoding="utf-8")
+
+            build_site.build_site(config_path=cfg, data_dir=data_dir, site_dir=site_dir)
+            rendered = (site_dir / "reports" / "2026-12-08.html").read_text(encoding="utf-8")
+            self.assertIn('class="has-code-walkthrough"', rendered)
+            self.assertIn("Code Explorer", rendered)
+            self.assertIn("src/app.py", rendered)
+            self.assertIn("L10&ndash;L12", rendered)
+            self.assertIn("tok-keyword", rendered)
+            self.assertIn("safe &lt;script&gt; comment", rendered)
+            self.assertNotIn("<script>", rendered)
+            self.assertIn("ann-card-tip", rendered)
+            self.assertIn("escapes &lt;html/&gt;.", rendered)
+            self.assertIn("Key bullet with &lt;tag&gt; &amp; quote.", rendered)
+
+    def test_rejects_invalid_code_block_annotation(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cfg = root / "sources.json"
+            data_dir = root / "data" / "reports"
+            site_dir = root / "site"
+            data_dir.mkdir(parents=True)
+            _write_config(cfg)
+
+            bad = _sample_report("2026-12-08")
+            bad["sections"][0]["items"][0]["code_blocks"] = [
+                {
+                    "file": "src/app.py",
+                    "start_line": 5,
+                    "code": "x = 1",
+                    "annotations": [{"line": 5, "end_line": 4, "text": "invalid range"}],
+                }
+            ]
+            (data_dir / "2026-12-08.json").write_text(json.dumps(bad), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                build_site.build_site(config_path=cfg, data_dir=data_dir, site_dir=site_dir)
+
 
 if __name__ == "__main__":
     unittest.main()

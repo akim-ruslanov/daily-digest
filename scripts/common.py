@@ -27,6 +27,7 @@ SITE_REPORTS_DIR = SITE_DIR / "reports"
 DEFAULT_PORT = 8790
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+REPORT_STEM_RE = re.compile(r"^(?P<date>\d{4}-\d{2}-\d{2})(?:-(?P<slug>[a-z0-9]+(?:-[a-z0-9]+)*))?$")
 _WHITESPACE_RE = re.compile(r"\s+")
 
 
@@ -227,6 +228,20 @@ def validate_iso_date(value: str) -> str:
         raise ValueError(f"Invalid ISO date (expected YYYY-MM-DD): {value!r}")
     datetime.strptime(value, "%Y-%m-%d")
     return value
+
+
+def parse_report_stem(value: str) -> tuple[str, str]:
+    """Parse a report filename stem ('YYYY-MM-DD' or 'YYYY-MM-DD-slug') into (date, slug)."""
+    if not isinstance(value, str):
+        raise ValueError(f"Invalid report filename stem: {value!r}")
+    match = REPORT_STEM_RE.match(value)
+    if not match:
+        raise ValueError(
+            f"Invalid report filename stem (expected YYYY-MM-DD or YYYY-MM-DD-slug): {value!r}"
+        )
+    date_str = validate_iso_date(match.group("date"))
+    slug = match.group("slug") or ""
+    return date_str, slug
 
 
 def is_http_url(url: str) -> bool:

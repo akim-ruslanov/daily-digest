@@ -72,6 +72,22 @@ class TestCommon(unittest.TestCase):
             with self.assertRaises(ValueError):
                 common.validate_iso_date(bad)
 
+    def test_parse_report_stem(self) -> None:
+        self.assertEqual(common.parse_report_stem("2026-12-08"), ("2026-12-08", ""))
+        self.assertEqual(
+            common.parse_report_stem("2026-12-08-cursor-plugins"),
+            ("2026-12-08", "cursor-plugins"),
+        )
+        for bad in (
+            "2026-02-30-slug",
+            "2026-12-08-",
+            "2026-12-08-Bad_Slug",
+            "2026-12-08--double",
+            "../2026-12-08-slug",
+        ):
+            with self.assertRaises(ValueError):
+                common.parse_report_stem(bad)
+
     def test_is_http_url(self) -> None:
         self.assertTrue(common.is_http_url("https://example.com/path?a=1"))
         self.assertTrue(common.is_http_url("http://localhost:8080/"))

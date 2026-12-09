@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -28,14 +29,60 @@ from common import (
     is_http_url,
     load_config,
     now_in_tz,
+    parse_report_stem,
     validate_iso_date,
 )
 
 SourceType = Literal["user", "agent"]
+AnnotationKind = Literal["info", "tip", "important", "warn"]
 _BADGE_MAP: dict[SourceType, tuple[str, str]] = {
     "user": ("badge-user", "User Source"),
     "agent": ("badge-agent", "Agent Discovered"),
 }
+_ANNOTATION_KINDS: frozenset[str] = frozenset({"info", "tip", "important", "warn"})
+
+_PY_TOKEN_RE = re.compile(
+    r"(?P<comment>#[^\n]*)"
+    r"|(?P<string>(?:[fFrRbBuU]{0,2})(?:\"\"\"[^\n]*?\"\"\"|'''[^\n]*?'''|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'))"
+    r"|(?P<decorator>@[A-Za-z_][A-Za-z0-9_.]*)"
+    r"|(?P<keyword>\b(?:and|as|assert|async|await|break|class|continue|def|del|elif|else|except|False|finally|for|from|global|if|import|in|is|lambda|None|nonlocal|not|or|pass|raise|return|True|try|while|with|yield)\b)"
+    r"|(?P<number>\b\d+(?:\.\d+)?\b)"
+)
+_SHELL_TOKEN_RE = re.compile(
+    r"(?P<comment>#[^\n]*)"
+    r"|(?P<string>\"(?:\\.|[^\"\\])*\"|'[^']*')"
+    r"|(?P<keyword>\b(?:FROM|ENV|WORKDIR|RUN|COPY|CMD|ENTRYPOINT|EXPOSE|VOLUME|USER|HEALTHCHECK|if|then|elif|else|fi|for|in|do|done|export)\b)"
+    r"|(?P<number>\b\d+(?:\.\d+)?\b)"
+)
+_YAML_TOKEN_RE = re.compile(
+    r"(?P<comment>#[^\n]*)"
+    r"|(?P<string>\"(?:\\.|[^\"\\])*\"|'[^']*')"
+    r"|(?P<decorator>^\[[^\]]+\])"
+    r"|(?P<keyword>^[ \t-]*[A-Za-z0-9_.-]+(?=\s*[:=]))"
+    r"|(?P<number>\b\d+(?:\.\d+)?\b)"
+)
+
+
+@dataclass(frozen=True)
+class CodeAnnotation:
+    line: int
+    text: str
+    end_line: int | None = None
+    label: str = ""
+    kind: AnnotationKind = "info"
+
+    @property
+    def effective_end(self) -> int:
+        return self.end_line if self.end_line is not None else self.line
+
+
+@dataclass(frozen=True)
+class CodeBlock:
+    file: str
+    code: str
+    language: str = ""
+    start_line: int = 1
+    annotations: list[CodeAnnotation] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -46,6 +93,8 @@ class ReportItem:
     source_name: str
     url: str | None = None
     published: str = ""
+    bullets: list[str] = field(default_factory=list)
+    code_blocks: list[CodeBlock] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -76,10 +125,15 @@ class Report:
     sections: list[ReportSection]
     markets: list[MarketMovement] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    slug: str = ""
+
+    @property
+    def stem(self) -> str:
+        return f"{self.date}-{self.slug}" if self.slug else self.date
 
     @property
     def filename(self) -> str:
-        return f"{self.date}.html"
+        return f"{self.stem}.html"
 
     @property
     def href(self) -> str:
@@ -170,8 +224,207 @@ def _parse_markets(raw: dict[str, Any], ctx: str) -> list[MarketMovement]:
     return markets
 
 
-def parse_report_data(raw: Any, expected_date: str, default_title_prefix: str, tz_name: str) -> Report:
-    ctx = f"{expected_date}.json"
+def _parse_code_blocks(raw_item: dict[str, Any], ctx: str) -> list[CodeBlock]:
+    raw_blocks = raw_item.get("code_blocks", [])
+    if raw_blocks is None:
+        return []
+    if not isinstance(raw_blocks, list):
+        raise ValueError(f"{ctx}: 'code_blocks' must be a list")
+
+    blocks: list[CodeBlock] = []
+    for b_idx, raw_block in enumerate(raw_blocks):
+        b_ctx = f"{ctx}.code_blocks[{b_idx}]"
+        if not isinstance(raw_block, dict):
+            raise ValueError(f"{b_ctx}: must be an object")
+
+        file_path = _req_str(raw_block, "file", b_ctx)
+        raw_code = raw_block.get("code")
+        if not isinstance(raw_code, str) or not raw_code.strip():
+            raise ValueError(f"{b_ctx}: 'code' must be a non-empty string")
+        code = raw_code.rstrip("\n")
+
+        language = str(raw_block.get("language") or "").strip().lower()
+        raw_start = raw_block.get("start_line", 1)
+        if isinstance(raw_start, bool) or not isinstance(raw_start, int) or raw_start < 1:
+            raise ValueError(f"{b_ctx}: 'start_line' must be a positive integer")
+
+        raw_anns = raw_block.get("annotations", [])
+        if raw_anns is None:
+            raw_anns = []
+        if not isinstance(raw_anns, list):
+            raise ValueError(f"{b_ctx}: 'annotations' must be a list")
+
+        annotations: list[CodeAnnotation] = []
+        for a_idx, raw_ann in enumerate(raw_anns):
+            a_ctx = f"{b_ctx}.annotations[{a_idx}]"
+            if not isinstance(raw_ann, dict):
+                raise ValueError(f"{a_ctx}: must be an object")
+            line = raw_ann.get("line")
+            if isinstance(line, bool) or not isinstance(line, int) or line < 1:
+                raise ValueError(f"{a_ctx}: 'line' must be a positive integer")
+            end_line = raw_ann.get("end_line")
+            if end_line is not None:
+                if isinstance(end_line, bool) or not isinstance(end_line, int) or end_line < line:
+                    raise ValueError(f"{a_ctx}: 'end_line' must be an integer >= 'line'")
+            kind = str(raw_ann.get("kind") or "info").strip().lower()
+            if kind not in _ANNOTATION_KINDS:
+                raise ValueError(f"{a_ctx}: 'kind' must be one of {sorted(_ANNOTATION_KINDS)}, got {kind!r}")
+            annotations.append(
+                CodeAnnotation(
+                    line=line,
+                    end_line=end_line,
+                    label=str(raw_ann.get("label") or "").strip(),
+                    kind=kind,  # type: ignore[arg-type]
+                    text=_req_str(raw_ann, "text", a_ctx),
+                )
+            )
+
+        blocks.append(
+            CodeBlock(
+                file=file_path,
+                code=code,
+                language=language,
+                start_line=raw_start,
+                annotations=annotations,
+            )
+        )
+    return blocks
+
+
+def _highlight_code_line(line: str, language: str) -> str:
+    """Safely escape and apply lightweight token highlighting to one line of code."""
+    if not line:
+        return " "
+    lang = language.lower()
+    if lang in ("py", "python"):
+        pattern = _PY_TOKEN_RE
+    elif lang in ("sh", "bash", "shell", "dockerfile", "docker"):
+        pattern = _SHELL_TOKEN_RE
+    elif lang in ("yaml", "yml", "ini", "systemd", "toml", "env"):
+        pattern = _YAML_TOKEN_RE
+    else:
+        return html.escape(line)
+
+    parts: list[str] = []
+    pos = 0
+    for match in pattern.finditer(line):
+        start, end = match.span()
+        if start > pos:
+            parts.append(html.escape(line[pos:start]))
+        kind = match.lastgroup or ""
+        token_html = html.escape(match.group(0))
+        parts.append(f'<span class="tok-{kind}">{token_html}</span>')
+        pos = end
+    if pos < len(line):
+        parts.append(html.escape(line[pos:]))
+    return "".join(parts)
+
+
+def _render_annotation_row(ann: CodeAnnotation, index: int) -> str:
+    line_ref = f"L{ann.line}" if ann.effective_end == ann.line else f"L{ann.line}&ndash;{ann.effective_end}"
+    label_html = (
+        f'<span class="ann-label">{html.escape(ann.label)}</span>'
+        if ann.label
+        else ""
+    )
+    return (
+        f'          <tr class="ann-row ann-{ann.kind}">\n'
+        f'            <td class="code-gutter ann-gutter" aria-hidden="true">&#8627;</td>\n'
+        f'            <td class="ann-cell">\n'
+        f'              <div class="ann-card ann-card-{ann.kind}">\n'
+        f'                <span class="ann-pin">{index}</span>\n'
+        f'                <span class="ann-lines">{line_ref}</span>\n'
+        f'                {label_html}\n'
+        f'                <span class="ann-text">{html.escape(ann.text)}</span>\n'
+        f"              </div>\n"
+        f"            </td>\n"
+        f"          </tr>"
+    )
+
+
+def _render_code_block(block: CodeBlock, anchor_id: str) -> str:
+    lines = block.code.splitlines()
+    last_line = block.start_line + len(lines) - 1
+    range_text = f"L{block.start_line}&ndash;L{last_line}" if len(lines) > 1 else f"L{block.start_line}"
+
+    # Track highlighted lines and annotations anchored after each line
+    line_kind: dict[int, AnnotationKind] = {}
+    line_pins: dict[int, list[int]] = {}
+    after_line: dict[int, list[tuple[int, CodeAnnotation]]] = {}
+    dangling: list[tuple[int, CodeAnnotation]] = []
+
+    for idx, ann in enumerate(block.annotations, start=1):
+        for ln in range(ann.line, ann.effective_end + 1):
+            line_kind.setdefault(ln, ann.kind)
+        line_pins.setdefault(ann.line, []).append(idx)
+        if block.start_line <= ann.effective_end <= last_line:
+            after_line.setdefault(ann.effective_end, []).append((idx, ann))
+        else:
+            dangling.append((idx, ann))
+
+    rows: list[str] = []
+    for offset, raw_line in enumerate(lines):
+        lineno = block.start_line + offset
+        kind = line_kind.get(lineno)
+        row_cls = f"code-row is-annotated is-ann-{kind}" if kind else "code-row"
+        pins = line_pins.get(lineno, [])
+        pin_html = "".join(f'<span class="gutter-pin">{p}</span>' for p in pins)
+        highlighted = _highlight_code_line(raw_line, block.language)
+        rows.append(
+            f'          <tr class="{row_cls}">\n'
+            f'            <td class="code-gutter">{pin_html}<span class="line-num">{lineno}</span></td>\n'
+            f'            <td class="code-text"><code>{highlighted}</code></td>\n'
+            f"          </tr>"
+        )
+        for ann_idx, ann in after_line.get(lineno, []):
+            rows.append(_render_annotation_row(ann, ann_idx))
+
+    for ann_idx, ann in dangling:
+        rows.append(_render_annotation_row(ann, ann_idx))
+
+    lang_badge = (
+        f'<span class="ide-pill">{html.escape(block.language)}</span>'
+        if block.language
+        else ""
+    )
+    ptr_count = len(block.annotations)
+    ptr_badge = (
+        f'<span class="ide-pill ide-pill-ptr">{ptr_count} pointer{"s" if ptr_count != 1 else ""}</span>'
+        if ptr_count
+        else ""
+    )
+    rows_html = "\n".join(rows)
+    return f"""        <div class="ide-window" id="{html.escape(anchor_id)}">
+          <div class="ide-header">
+            <div class="ide-file">
+              <span class="ide-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+              <span class="ide-filename">{html.escape(block.file)}</span>
+            </div>
+            <div class="ide-meta">
+              <span class="ide-pill">{range_text}</span>
+              {lang_badge}
+              {ptr_badge}
+            </div>
+          </div>
+          <div class="ide-body">
+            <table class="code-table">
+              <tbody>
+{rows_html}
+              </tbody>
+            </table>
+          </div>
+        </div>"""
+
+
+def parse_report_data(
+    raw: Any,
+    expected_date: str,
+    default_title_prefix: str,
+    tz_name: str,
+    slug: str = "",
+) -> Report:
+    stem = f"{expected_date}-{slug}" if slug else expected_date
+    ctx = f"{stem}.json"
     if not isinstance(raw, dict):
         raise ValueError(f"{ctx}: root must be a JSON object")
 
@@ -228,6 +481,8 @@ def parse_report_data(raw: Any, expected_date: str, default_title_prefix: str, t
                     source_name=_req_str(raw_item, "source_name", i_ctx),
                     url=url,
                     published=str(raw_item.get("published") or "").strip(),
+                    bullets=_opt_str_list(raw_item, "bullets", i_ctx),
+                    code_blocks=_parse_code_blocks(raw_item, i_ctx),
                 )
             )
         sections.append(ReportSection(name=sec_name, items=items))
@@ -241,6 +496,7 @@ def parse_report_data(raw: Any, expected_date: str, default_title_prefix: str, t
         sections=sections,
         markets=markets,
         notes=notes,
+        slug=slug,
     )
 
 
@@ -250,7 +506,7 @@ def load_reports(data_dir: Path, cfg: AppConfig) -> list[Report]:
 
     reports: list[Report] = []
     for path in sorted(data_dir.glob("*.json")):
-        expected_date = validate_iso_date(path.stem)
+        expected_date, slug = parse_report_stem(path.stem)
         try:
             raw = json.loads(path.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
@@ -261,10 +517,11 @@ def load_reports(data_dir: Path, cfg: AppConfig) -> list[Report]:
                 expected_date=expected_date,
                 default_title_prefix=cfg.report.title,
                 tz_name=cfg.report.timezone,
+                slug=slug,
             )
         )
 
-    reports.sort(key=lambda r: r.date, reverse=True)
+    reports.sort(key=lambda r: (r.date, r.generated_at, r.stem), reverse=True)
     return reports
 
 
@@ -277,6 +534,7 @@ def _render_page(
     body_html: str,
     nav_html: str = "",
     extra_meta_html: str = "",
+    body_class: str = "",
     footer_html: str = "Hosted locally &middot; Generated by <code>agy</code>",
 ) -> str:
     safe_title = html.escape(title)
@@ -285,6 +543,7 @@ def _render_page(
     safe_css = html.escape(stylesheet_href)
     nav_block = f"\n      <nav>\n        {nav_html}\n      </nav>" if nav_html else ""
     extra_meta = f"\n{extra_meta_html}" if extra_meta_html else ""
+    body_attr = f' class="{html.escape(body_class)}"' if body_class else ""
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -294,7 +553,7 @@ def _render_page(
   <title>{safe_title}</title>{extra_meta}
   <link rel="stylesheet" href="{safe_css}">
 </head>
-<body>
+<body{body_attr}>
   <div class="container">
     <header class="site-header">
       <div>
@@ -393,6 +652,10 @@ def render_report(report: Report) -> str:
     </section>"""
         )
 
+    file_links: list[tuple[str, str, str]] = []
+    block_counter = 0
+    rendered_sections: list[str] = []
+
     for section in report.sections:
         cards: list[str] = []
         for item in section.items:
@@ -411,24 +674,61 @@ def render_report(report: Report) -> str:
                 meta_parts.append(f"Published {html.escape(item.published)}")
             meta_line = " &middot; ".join(meta_parts)
 
+            bullets_html = ""
+            if item.bullets:
+                bullet_lis = "\n".join(f"          <li>{html.escape(b)}</li>" for b in item.bullets)
+                bullets_html = f'\n        <ul class="item-bullets">\n{bullet_lis}\n        </ul>'
+
+            code_blocks_html = ""
+            if item.code_blocks:
+                rendered_blocks: list[str] = []
+                for cb in item.code_blocks:
+                    block_counter += 1
+                    anchor_id = f"code-block-{block_counter}"
+                    line_count = len(cb.code.splitlines())
+                    end_ln = cb.start_line + line_count - 1
+                    range_lbl = f"L{cb.start_line}-{end_ln}" if line_count > 1 else f"L{cb.start_line}"
+                    file_links.append((anchor_id, cb.file, range_lbl))
+                    rendered_blocks.append(_render_code_block(cb, anchor_id))
+                code_blocks_html = "\n" + "\n".join(rendered_blocks)
+
+            card_cls = "card card-code" if item.code_blocks else "card"
             cards.append(
-                f"""      <article class="card">
+                f"""      <article class="{card_cls}">
         <div class="card-header">
           <h3>{heading}</h3>
           <span class="badge {badge_cls}">{badge_label}</span>
         </div>
-        <p>{html.escape(item.summary)}</p>
+        <p>{html.escape(item.summary)}</p>{bullets_html}{code_blocks_html}
         <div class="meta">{meta_line}</div>
       </article>"""
             )
 
         cards_html = "\n\n".join(cards) if cards else '      <p class="meta">No new items in this section.</p>'
-        blocks.append(
+        rendered_sections.append(
             f"""    <section class="topic-section">
       <h2>{html.escape(section.name)}</h2>
 {cards_html}
     </section>"""
         )
+
+    if file_links:
+        pills = "\n".join(
+            f'        <a class="file-pill" href="#{html.escape(aid)}">'
+            f'<span class="file-pill-name">{html.escape(fname)}</span>'
+            f'<span class="file-pill-range">{html.escape(rng)}</span></a>'
+            for aid, fname, rng in file_links
+        )
+        blocks.append(
+            f"""    <nav class="code-explorer" aria-label="Code Walkthrough Files">
+      <div class="code-explorer-title">Code Explorer &middot; Jump to File</div>
+      <div class="file-pill-list">
+{pills}
+      </div>
+    </nav>"""
+        )
+
+    blocks.extend(rendered_sections)
 
     if report.notes:
         note_items = "\n".join(f"        <li>{html.escape(note)}</li>" for note in report.notes)
@@ -449,6 +749,7 @@ def render_report(report: Report) -> str:
         nav_html='<a href="../index.html">&larr; All Reports</a>',
         extra_meta_html=extra_meta,
         body_html="\n\n".join(blocks) + "\n",
+        body_class="has-code-walkthrough" if file_links else "",
         footer_html="Generated by <code>agy</code> daily-report agent.",
     )
 

@@ -34,7 +34,7 @@ from common import (
     is_http_url,
     load_config,
     now_in_tz,
-    validate_iso_date,
+    parse_report_stem,
 )
 
 USER_AGENT = "daily-report-agent/2.0 (+local)"
@@ -395,19 +395,23 @@ def load_prior_report_context(data_dir: Path) -> dict[str, Any] | None:
     if not data_dir.exists():
         return None
 
-    candidates: list[tuple[str, Path]] = []
+    candidates: list[tuple[str, int, str, Path]] = []
     for path in data_dir.glob("*.json"):
         try:
-            date_str = validate_iso_date(path.stem)
+            date_str, _ = parse_report_stem(path.stem)
         except ValueError:
             continue
-        candidates.append((date_str, path))
+        try:
+            mtime = path.stat().st_mtime_ns
+        except OSError:
+            mtime = 0
+        candidates.append((date_str, mtime, path.stem, path))
 
     if not candidates:
         return None
 
-    candidates.sort(key=lambda pair: pair[0], reverse=True)
-    _, latest_path = candidates[0]
+    candidates.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)
+    latest_date, _, _, latest_path = candidates[0]
     try:
         raw = json.loads(latest_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
@@ -421,7 +425,7 @@ def load_prior_report_context(data_dir: Path) -> dict[str, Any] | None:
         if isinstance(item, dict) and item.get("title")
     ]
     return {
-        "date": raw.get("date", latest_path.stem),
+        "date": raw.get("date", latest_date),
         "title": raw.get("title", ""),
         "covered_items": covered_items,
     }
