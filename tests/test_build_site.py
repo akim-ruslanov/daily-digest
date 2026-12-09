@@ -208,7 +208,10 @@ class TestBuildSite(unittest.TestCase):
             _write_config(cfg)
 
             report = _sample_report("2026-12-08", "IDE code walkthrough.")
-            report["sections"][0]["items"][0]["bullets"] = ["Key bullet with <tag> & quote."]
+            report["executive_summary"] = [
+                "Runs `agy -p <prompt>` via `llm.py` with **zero** daemons."
+            ]
+            report["sections"][0]["items"][0]["bullets"] = ["Key bullet with <tag> & `code`."]
             report["sections"][0]["items"][0]["code_blocks"] = [
                 {
                     "file": "src/app.py",
@@ -221,7 +224,7 @@ class TestBuildSite(unittest.TestCase):
                             "end_line": 12,
                             "label": "Entry",
                             "kind": "tip",
-                            "text": "Returns a formatted greeting & escapes <html/>.",
+                            "text": "Returns a formatted greeting via `greet()` & escapes <html/>.",
                         }
                     ],
                 }
@@ -232,14 +235,15 @@ class TestBuildSite(unittest.TestCase):
             rendered = (site_dir / "reports" / "2026-12-08.html").read_text(encoding="utf-8")
             self.assertIn('class="has-code-walkthrough"', rendered)
             self.assertIn("Code Explorer", rendered)
+            self.assertIn("Runs <code>agy -p &lt;prompt&gt;</code> via <code>llm.py</code> with <strong>zero</strong> daemons.", rendered)
             self.assertIn("src/app.py", rendered)
             self.assertIn("L10&ndash;L12", rendered)
             self.assertIn("tok-keyword", rendered)
             self.assertIn("safe &lt;script&gt; comment", rendered)
             self.assertNotIn("<script>", rendered)
             self.assertIn("ann-card-tip", rendered)
-            self.assertIn("escapes &lt;html/&gt;.", rendered)
-            self.assertIn("Key bullet with &lt;tag&gt; &amp; quote.", rendered)
+            self.assertIn("via <code>greet()</code> &amp; escapes &lt;html/&gt;.", rendered)
+            self.assertIn("Key bullet with &lt;tag&gt; &amp; <code>code</code>.", rendered)
 
     def test_rejects_invalid_code_block_annotation(self) -> None:
         with tempfile.TemporaryDirectory() as td:

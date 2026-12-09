@@ -347,6 +347,29 @@ def _highlight_code_line(line: str, language: str) -> str:
     return "".join(parts)
 
 
+_INLINE_CODE_RE = re.compile(r"`([^`\n]+)`")
+_INLINE_BOLD_RE = re.compile(r"\*\*([^\n*]+?)\*\*")
+
+
+def _format_inline_text(text: str) -> str:
+    """Safely escape prose and render inline `code` spans (and **bold** outside code)."""
+    parts: list[str] = []
+    pos = 0
+    for match in _INLINE_CODE_RE.finditer(text):
+        start, end = match.span()
+        if start > pos:
+            escaped_chunk = html.escape(text[pos:start])
+            escaped_chunk = _INLINE_BOLD_RE.sub(r"<strong>\1</strong>", escaped_chunk)
+            parts.append(escaped_chunk)
+        parts.append(f"<code>{html.escape(match.group(1))}</code>")
+        pos = end
+    if pos < len(text):
+        escaped_chunk = html.escape(text[pos:])
+        escaped_chunk = _INLINE_BOLD_RE.sub(r"<strong>\1</strong>", escaped_chunk)
+        parts.append(escaped_chunk)
+    return "".join(parts)
+
+
 def _render_annotation_row(ann: CodeAnnotation, index: int) -> str:
     line_ref = f"L{ann.line}" if ann.effective_end == ann.line else f"L{ann.line}&ndash;{ann.effective_end}"
     label_html = (
@@ -362,7 +385,7 @@ def _render_annotation_row(ann: CodeAnnotation, index: int) -> str:
         f'                <span class="ann-pin">{index}</span>\n'
         f'                <span class="ann-lines">{line_ref}</span>\n'
         f'                {label_html}\n'
-        f'                <span class="ann-text">{html.escape(ann.text)}</span>\n'
+        f'                <span class="ann-text">{_format_inline_text(ann.text)}</span>\n'
         f"              </div>\n"
         f"            </td>\n"
         f"          </tr>"
@@ -611,7 +634,7 @@ def _render_archive_items(reports: list[Report], *, show_kind_badge: bool = True
           <span class="archive-date">{html.escape(r.date)}</span>{badge_html}
         </div>
         <strong><a href="{html.escape(r.href)}">{html.escape(r.title)}</a></strong>
-        <span class="meta">{html.escape(r.summary)}</span>{tags_block}
+        <span class="meta">{_format_inline_text(r.summary)}</span>{tags_block}
       </li>"""
         )
     return '      <ul class="archive-list">\n' + "\n".join(rows) + "\n      </ul>"
@@ -675,7 +698,7 @@ def render_report(report: Report) -> str:
     blocks: list[str] = []
 
     if report.executive_summary:
-        bullets = "\n".join(f"        <li>{html.escape(point)}</li>" for point in report.executive_summary)
+        bullets = "\n".join(f"        <li>{_format_inline_text(point)}</li>" for point in report.executive_summary)
         blocks.append(
             f"""    <section class="summary-box">
       <h2>Executive Summary</h2>
@@ -771,7 +794,7 @@ def render_report(report: Report) -> str:
 
             bullets_html = ""
             if item.bullets:
-                bullet_lis = "\n".join(f"          <li>{html.escape(b)}</li>" for b in item.bullets)
+                bullet_lis = "\n".join(f"          <li>{_format_inline_text(b)}</li>" for b in item.bullets)
                 bullets_html = f'\n        <ul class="item-bullets">\n{bullet_lis}\n        </ul>'
 
             code_blocks_html = ""
@@ -794,7 +817,7 @@ def render_report(report: Report) -> str:
           <h3>{heading}</h3>
           <span class="badge {badge_cls}">{badge_label}</span>
         </div>
-        <p>{html.escape(item.summary)}</p>{bullets_html}{code_blocks_html}
+        <p>{_format_inline_text(item.summary)}</p>{bullets_html}{code_blocks_html}
         <div class="meta">{meta_line}</div>
       </article>"""
             )
@@ -826,7 +849,7 @@ def render_report(report: Report) -> str:
     blocks.extend(rendered_sections)
 
     if report.notes:
-        note_items = "\n".join(f"        <li>{html.escape(note)}</li>" for note in report.notes)
+        note_items = "\n".join(f"        <li>{_format_inline_text(note)}</li>" for note in report.notes)
         blocks.append(
             f"""    <section class="topic-section">
       <h2>Source Status &amp; Notes</h2>
@@ -878,7 +901,7 @@ def render_index(reports: list[Report], cfg: AppConfig) -> str:
                 f"""      <section class="summary-box spotlight-card spotlight-daily">
         <div class="spotlight-kicker">Latest Daily Report &middot; {html.escape(latest_daily.date)}</div>
         <p class="spotlight-title"><a href="{html.escape(latest_daily.href)}"><strong>{html.escape(latest_daily.title)}</strong></a></p>
-        <p>{html.escape(latest_daily.summary)}</p>
+        <p>{_format_inline_text(latest_daily.summary)}</p>
       </section>"""
             )
         else:
@@ -897,7 +920,7 @@ def render_index(reports: list[Report], cfg: AppConfig) -> str:
                 f"""      <section class="summary-box spotlight-card spotlight-one-off">
         <div class="spotlight-kicker">Latest {html.escape(latest_one_off.category_label)} &middot; {html.escape(latest_one_off.date)}</div>
         <p class="spotlight-title"><a href="{html.escape(latest_one_off.href)}"><strong>{html.escape(latest_one_off.title)}</strong></a></p>
-        <p>{html.escape(latest_one_off.summary)}</p>{tags_block}
+        <p>{_format_inline_text(latest_one_off.summary)}</p>{tags_block}
       </section>"""
             )
 

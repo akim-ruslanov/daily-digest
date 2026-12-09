@@ -104,6 +104,45 @@ a:hover {
   color: var(--accent);
 }
 
+.summary-box ul {
+  margin: 0.5rem 0 0;
+  padding-left: 1.3rem;
+}
+
+.summary-box li {
+  margin: 0.45rem 0;
+  line-height: 1.65;
+}
+
+.summary-box code,
+.card > p code,
+.item-bullets code,
+.archive-list code,
+.topic-section > ul code,
+.ann-card code,
+footer code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: 0.85em;
+  padding: 0.12em 0.4em;
+  border-radius: 5px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  word-break: break-word;
+}
+
+.card > p code,
+.item-bullets code,
+.archive-list code {
+  background: var(--bg);
+}
+
+.ann-card code {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #f8fafc;
+}
+
 section.topic-section {
   margin-bottom: 2rem;
 }
