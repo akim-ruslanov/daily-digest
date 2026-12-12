@@ -36,6 +36,7 @@ from common import (
 SourceType = Literal["user", "agent"]
 ReportKind = Literal["daily", "one-off"]
 AnnotationKind = Literal["info", "tip", "important", "warn"]
+DiagramKind = Literal["mermaid", "ascii"]
 _BADGE_MAP: dict[SourceType, tuple[str, str]] = {
     "user": ("badge-user", "User Source"),
     "agent": ("badge-agent", "Agent Discovered"),
@@ -49,12 +50,23 @@ _REPORT_KIND_ALIASES: dict[str, ReportKind] = {
     "walkthrough": "one-off",
 }
 _ANNOTATION_KINDS: frozenset[str] = frozenset({"info", "tip", "important", "warn"})
+_DIAGRAM_LANGUAGES: frozenset[str] = frozenset({"mermaid", "diagram"})
+_MERMAID_START_RE = re.compile(
+    r"^\s*(?:%%[^\n]*\n\s*)*(?:flowchart|graph|sequenceDiagram|stateDiagram(?:-v2)?|classDiagram|erDiagram|gantt|pie|gitGraph|mindmap|timeline|xychart-beta)\b"
+)
 
 _PY_TOKEN_RE = re.compile(
     r"(?P<comment>#[^\n]*)"
     r"|(?P<string>(?:[fFrRbBuU]{0,2})(?:\"\"\"[^\n]*?\"\"\"|'''[^\n]*?'''|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'))"
     r"|(?P<decorator>@[A-Za-z_][A-Za-z0-9_.]*)"
     r"|(?P<keyword>\b(?:and|as|assert|async|await|break|class|continue|def|del|elif|else|except|False|finally|for|from|global|if|import|in|is|lambda|None|nonlocal|not|or|pass|raise|return|True|try|while|with|yield)\b)"
+    r"|(?P<number>\b\d+(?:\.\d+)?\b)"
+)
+_TS_TOKEN_RE = re.compile(
+    r"(?P<comment>//[^\n]*|/\*.*?\*/)"
+    r"|(?P<string>\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)"
+    r"|(?P<decorator>@[A-Za-z_][A-Za-z0-9_.]*)"
+    r"|(?P<keyword>\b(?:as|async|await|break|case|catch|class|const|continue|default|delete|else|enum|export|extends|false|finally|for|from|function|if|implements|import|in|instanceof|interface|let|new|null|of|private|protected|public|readonly|return|static|super|switch|this|throw|true|try|type|typeof|undefined|var|void|while|yield)\b)"
     r"|(?P<number>\b\d+(?:\.\d+)?\b)"
 )
 _SHELL_TOKEN_RE = re.compile(
@@ -70,6 +82,21 @@ _YAML_TOKEN_RE = re.compile(
     r"|(?P<keyword>^[ \t-]*[A-Za-z0-9_.-]+(?=\s*[:=]))"
     r"|(?P<number>\b\d+(?:\.\d+)?\b)"
 )
+
+
+@dataclass(frozen=True)
+class DiagramComment:
+    text: str
+    label: str = ""
+    kind: AnnotationKind = "info"
+
+
+@dataclass(frozen=True)
+class DiagramBlock:
+    title: str
+    source: str
+    kind: DiagramKind = "mermaid"
+    comments: list[DiagramComment] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -103,6 +130,7 @@ class ReportItem:
     url: str | None = None
     published: str = ""
     bullets: list[str] = field(default_factory=list)
+    diagrams: list[DiagramBlock] = field(default_factory=list)
     code_blocks: list[CodeBlock] = field(default_factory=list)
 
 
@@ -152,7 +180,11 @@ class Report:
 
     @property
     def has_code_blocks(self) -> bool:
-        return any(item.code_blocks for section in self.sections for item in section.items)
+        return any(
+            item.code_blocks or item.diagrams
+            for section in self.sections
+            for item in section.items
+        )
 
     @property
     def category_label(self) -> str:
@@ -318,6 +350,131 @@ def _parse_code_blocks(raw_item: dict[str, Any], ctx: str) -> list[CodeBlock]:
     return blocks
 
 
+def _infer_diagram_kind(source: str, raw_kind: str = "") -> DiagramKind:
+    cleaned = raw_kind.strip().lower()
+    if cleaned == "mermaid":
+        return "mermaid"
+    if cleaned in ("ascii", "diagram", "text"):
+        return "mermaid" if _MERMAID_START_RE.match(source) else "ascii"
+    if cleaned:
+        raise ValueError(f"Unsupported diagram kind (expected 'mermaid' or 'ascii'): {raw_kind!r}")
+    return "mermaid" if _MERMAID_START_RE.match(source) else "ascii"
+
+
+def _parse_diagrams(raw_item: dict[str, Any], ctx: str) -> list[DiagramBlock]:
+    raw_diagrams = raw_item.get("diagrams", [])
+    if raw_diagrams is None:
+        return []
+    if not isinstance(raw_diagrams, list):
+        raise ValueError(f"{ctx}: 'diagrams' must be a list")
+
+    diagrams: list[DiagramBlock] = []
+    for d_idx, raw_diag in enumerate(raw_diagrams):
+        d_ctx = f"{ctx}.diagrams[{d_idx}]"
+        if not isinstance(raw_diag, dict):
+            raise ValueError(f"{d_ctx}: must be an object")
+
+        title = _req_str(raw_diag, "title", d_ctx)
+        raw_source = raw_diag.get("source")
+        if not isinstance(raw_source, str) or not raw_source.strip():
+            raise ValueError(f"{d_ctx}: 'source' must be a non-empty string")
+        source = raw_source.strip("\n")
+        kind = _infer_diagram_kind(source, str(raw_diag.get("kind") or ""))
+
+        raw_comments = raw_diag.get("comments", raw_diag.get("annotations", []))
+        if raw_comments is None:
+            raw_comments = []
+        if not isinstance(raw_comments, list):
+            raise ValueError(f"{d_ctx}: 'comments' must be a list")
+
+        comments: list[DiagramComment] = []
+        for c_idx, raw_c in enumerate(raw_comments):
+            c_ctx = f"{d_ctx}.comments[{c_idx}]"
+            if not isinstance(raw_c, dict):
+                raise ValueError(f"{c_ctx}: must be an object")
+            c_kind = str(raw_c.get("kind") or "info").strip().lower()
+            if c_kind not in _ANNOTATION_KINDS:
+                raise ValueError(f"{c_ctx}: 'kind' must be one of {sorted(_ANNOTATION_KINDS)}, got {c_kind!r}")
+            comments.append(
+                DiagramComment(
+                    label=str(raw_c.get("label") or "").strip(),
+                    kind=c_kind,  # type: ignore[arg-type]
+                    text=_req_str(raw_c, "text", c_ctx),
+                )
+            )
+        diagrams.append(DiagramBlock(title=title, source=source, kind=kind, comments=comments))
+    return diagrams
+
+
+def _code_block_to_diagram(block: CodeBlock) -> DiagramBlock:
+    """Convert a legacy code_block with language='diagram'|'mermaid' into a DiagramBlock."""
+    clean_title = Path(block.file).stem.replace("-", " ").replace("_", " ").strip().title() or block.file
+    kind = _infer_diagram_kind(block.code, block.language)
+    comments = [
+        DiagramComment(label=ann.label, kind=ann.kind, text=ann.text)
+        for ann in block.annotations
+    ]
+    return DiagramBlock(title=clean_title, source=block.code, kind=kind, comments=comments)
+
+
+def _render_diagram_block(diagram: DiagramBlock, anchor_id: str) -> str:
+    kind_label = "Mermaid Diagram" if diagram.kind == "mermaid" else "Architecture Diagram"
+    comment_count = len(diagram.comments)
+    comment_badge = (
+        f'<span class="diagram-pill diagram-pill-ptr">{comment_count} comment{"s" if comment_count != 1 else ""}</span>'
+        if comment_count
+        else ""
+    )
+
+    if diagram.kind == "mermaid":
+        canvas_inner = f'<pre class="mermaid">{html.escape(diagram.source)}</pre>'
+    else:
+        canvas_inner = f'<pre class="diagram-ascii">{html.escape(diagram.source)}</pre>'
+
+    comments_html = ""
+    if diagram.comments:
+        cards: list[str] = []
+        for idx, c in enumerate(diagram.comments, start=1):
+            label_html = (
+                f'<span class="dc-label">{html.escape(c.label)}</span>'
+                if c.label
+                else ""
+            )
+            cards.append(
+                f"""              <div class="diagram-comment-card dc-{c.kind}">
+                <div class="dc-head">
+                  <span class="dc-pin">{idx}</span>
+                  {label_html}
+                </div>
+                <div class="dc-text">{_format_inline_text(c.text)}</div>
+              </div>"""
+            )
+        cards_joined = "\n".join(cards)
+        comments_html = f"""
+          <div class="diagram-comments">
+            <div class="diagram-comments-title">Walkthrough Comments</div>
+            <div class="diagram-comments-grid">
+{cards_joined}
+            </div>
+          </div>"""
+
+    return f"""        <figure class="diagram-window" id="{html.escape(anchor_id)}">
+          <div class="diagram-header">
+            <div class="diagram-title-wrap">
+              <span class="diagram-icon" aria-hidden="true">&#9672;</span>
+              <figcaption class="diagram-title">{html.escape(diagram.title)}</figcaption>
+            </div>
+            <div class="diagram-meta">
+              <span class="diagram-pill">{kind_label}</span>
+              {comment_badge}
+            </div>
+          </div>
+          <div class="diagram-canvas diagram-canvas-{diagram.kind}">
+            {canvas_inner}
+          </div>{comments_html}
+        </figure>"""
+
+
 def _highlight_code_line(line: str, language: str) -> str:
     """Safely escape and apply lightweight token highlighting to one line of code."""
     if not line:
@@ -325,6 +482,8 @@ def _highlight_code_line(line: str, language: str) -> str:
     lang = language.lower()
     if lang in ("py", "python"):
         pattern = _PY_TOKEN_RE
+    elif lang in ("ts", "tsx", "typescript", "js", "jsx", "javascript"):
+        pattern = _TS_TOKEN_RE
     elif lang in ("sh", "bash", "shell", "dockerfile", "docker"):
         pattern = _SHELL_TOKEN_RE
     elif lang in ("yaml", "yml", "ini", "systemd", "toml", "env"):
@@ -550,6 +709,7 @@ def parse_report_data(
                     url=url,
                     published=str(raw_item.get("published") or "").strip(),
                     bullets=_opt_str_list(raw_item, "bullets", i_ctx),
+                    diagrams=_parse_diagrams(raw_item, i_ctx),
                     code_blocks=_parse_code_blocks(raw_item, i_ctx),
                 )
             )
@@ -650,6 +810,7 @@ def _render_page(
     header_badges_html: str = "",
     nav_html: str = "",
     extra_meta_html: str = "",
+    extra_scripts_html: str = "",
     body_class: str = "",
     footer_html: str = "Hosted locally &middot; Generated by <code>agy</code>",
 ) -> str:
@@ -660,6 +821,7 @@ def _render_page(
     badges_block = f"\n        {header_badges_html}" if header_badges_html else ""
     nav_block = f"\n      <nav>\n        {nav_html}\n      </nav>" if nav_html else ""
     extra_meta = f"\n{extra_meta_html}" if extra_meta_html else ""
+    scripts_block = f"\n{extra_scripts_html}" if extra_scripts_html else ""
     body_attr = f' class="{html.escape(body_class)}"' if body_class else ""
 
     return f"""<!DOCTYPE html>
@@ -682,7 +844,7 @@ def _render_page(
     <footer>
       {footer_html}
     </footer>
-  </div>
+  </div>{scripts_block}
 </body>
 </html>
 """
@@ -770,8 +932,9 @@ def render_report(report: Report) -> str:
     </section>"""
         )
 
-    file_links: list[tuple[str, str, str]] = []
+    file_links: list[tuple[str, str, str, bool]] = []
     block_counter = 0
+    has_mermaid = False
     rendered_sections: list[str] = []
 
     for section in report.sections:
@@ -797,20 +960,35 @@ def render_report(report: Report) -> str:
                 bullet_lis = "\n".join(f"          <li>{_format_inline_text(b)}</li>" for b in item.bullets)
                 bullets_html = f'\n        <ul class="item-bullets">\n{bullet_lis}\n        </ul>'
 
-            code_blocks_html = ""
-            if item.code_blocks:
-                rendered_blocks: list[str] = []
-                for cb in item.code_blocks:
-                    block_counter += 1
+            visual_blocks: list[str] = []
+            for diag in item.diagrams:
+                block_counter += 1
+                anchor_id = f"diagram-{block_counter}"
+                if diag.kind == "mermaid":
+                    has_mermaid = True
+                file_links.append((anchor_id, diag.title, "diagram", True))
+                visual_blocks.append(_render_diagram_block(diag, anchor_id))
+
+            for cb in item.code_blocks:
+                block_counter += 1
+                if cb.language.lower() in _DIAGRAM_LANGUAGES:
+                    diag = _code_block_to_diagram(cb)
+                    anchor_id = f"diagram-{block_counter}"
+                    if diag.kind == "mermaid":
+                        has_mermaid = True
+                    file_links.append((anchor_id, diag.title, "diagram", True))
+                    visual_blocks.append(_render_diagram_block(diag, anchor_id))
+                else:
                     anchor_id = f"code-block-{block_counter}"
                     line_count = len(cb.code.splitlines())
                     end_ln = cb.start_line + line_count - 1
                     range_lbl = f"L{cb.start_line}-{end_ln}" if line_count > 1 else f"L{cb.start_line}"
-                    file_links.append((anchor_id, cb.file, range_lbl))
-                    rendered_blocks.append(_render_code_block(cb, anchor_id))
-                code_blocks_html = "\n" + "\n".join(rendered_blocks)
+                    file_links.append((anchor_id, cb.file, range_lbl, False))
+                    visual_blocks.append(_render_code_block(cb, anchor_id))
 
-            card_cls = "card card-code" if item.code_blocks else "card"
+            code_blocks_html = ("\n" + "\n".join(visual_blocks)) if visual_blocks else ""
+
+            card_cls = "card card-code" if visual_blocks else "card"
             cards.append(
                 f"""      <article class="{card_cls}">
         <div class="card-header">
@@ -831,17 +1009,27 @@ def render_report(report: Report) -> str:
         )
 
     if file_links:
-        pills = "\n".join(
-            f'        <a class="file-pill" href="#{html.escape(aid)}">'
-            f'<span class="file-pill-name">{html.escape(fname)}</span>'
-            f'<span class="file-pill-range">{html.escape(rng)}</span></a>'
-            for aid, fname, rng in file_links
+        pills: list[str] = []
+        for aid, fname, rng, is_diag in file_links:
+            pill_cls = "file-pill file-pill-diagram" if is_diag else "file-pill"
+            icon_html = '<span class="file-pill-icon" aria-hidden="true">&#9672;</span>' if is_diag else ""
+            pills.append(
+                f'        <a class="{pill_cls}" href="#{html.escape(aid)}">'
+                f'{icon_html}<span class="file-pill-name">{html.escape(fname)}</span>'
+                f'<span class="file-pill-range">{html.escape(rng)}</span></a>'
+            )
+        has_diag_links = any(is_diag for _, _, _, is_diag in file_links)
+        explorer_title = (
+            "Walkthrough Explorer &middot; Jump to Diagram or File"
+            if has_diag_links
+            else "Code Explorer &middot; Jump to File"
         )
+        pills_html = "\n".join(pills)
         blocks.append(
             f"""    <nav class="code-explorer" aria-label="Code Walkthrough Files">
-      <div class="code-explorer-title">Code Explorer &middot; Jump to File</div>
+      <div class="code-explorer-title">{explorer_title}</div>
       <div class="file-pill-list">
-{pills}
+{pills_html}
       </div>
     </nav>"""
         )
@@ -873,6 +1061,21 @@ def render_report(report: Report) -> str:
         f'<a class="nav-tab is-active" href="{back_target}">{back_label}</a>'
         "</div>"
     )
+    mermaid_script = (
+        """  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+    const isDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    mermaid.initialize({
+      startOnLoad: true,
+      theme: isDark ? 'dark' : 'neutral',
+      securityLevel: 'strict',
+      flowchart: { htmlLabels: true, curve: 'basis' },
+      sequence: { useMaxWidth: true, showSequenceNumbers: true }
+    });
+  </script>"""
+        if has_mermaid
+        else ""
+    )
 
     return _render_page(
         title=report.title,
@@ -882,6 +1085,7 @@ def render_report(report: Report) -> str:
         header_badges_html=header_badges,
         nav_html=nav_html,
         extra_meta_html=extra_meta,
+        extra_scripts_html=mermaid_script,
         body_html="\n\n".join(blocks) + "\n",
         body_class="has-code-walkthrough" if file_links else "",
         footer_html="Generated by <code>agy</code> daily-report agent.",

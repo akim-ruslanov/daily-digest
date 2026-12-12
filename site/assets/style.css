@@ -793,3 +793,203 @@ body.has-code-walkthrough .container {
 .category-intro {
   margin: 0 0 1rem;
 }
+
+/* --- Diagram Viewer & Integrated Comments --- */
+.file-pill-diagram {
+  border-color: var(--agent-badge-fg);
+  background: var(--agent-badge-bg);
+  color: var(--agent-badge-fg);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+  font-weight: 500;
+}
+
+.file-pill-diagram .file-pill-range {
+  color: var(--agent-badge-fg);
+  opacity: 0.78;
+}
+
+.file-pill-icon {
+  font-size: 0.85em;
+}
+
+.diagram-window {
+  margin: 1rem 0 1.05rem;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+}
+
+.diagram-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.65rem 1rem;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+
+.diagram-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.diagram-icon {
+  color: var(--accent);
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.diagram-title {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.diagram-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.diagram-pill {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.14rem 0.52rem;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+
+.diagram-pill-ptr {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--border);
+}
+
+.diagram-canvas {
+  padding: 1.35rem 1.25rem;
+  overflow-x: auto;
+  display: flex;
+  justify-content: center;
+  background-color: var(--surface);
+  background-image: radial-gradient(var(--border) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.diagram-canvas .mermaid {
+  margin: 0;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  background: transparent;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+}
+
+.diagram-canvas .mermaid svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.diagram-ascii {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--text);
+  white-space: pre;
+}
+
+.diagram-comments {
+  padding: 0.95rem 1.05rem 1.05rem;
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+}
+
+.diagram-comments-title {
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin-bottom: 0.65rem;
+}
+
+.diagram-comments-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 0.7rem;
+}
+
+.diagram-comment-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid #3b82f6;
+  font-size: 0.87rem;
+  line-height: 1.55;
+}
+
+.diagram-comment-card.dc-tip { border-left-color: #10b981; }
+.diagram-comment-card.dc-important { border-left-color: #8b5cf6; }
+.diagram-comment-card.dc-warn { border-left-color: #f59e0b; }
+
+.dc-head {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.dc-pin {
+  display: inline-block;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  line-height: 1.25rem;
+  text-align: center;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.dc-tip .dc-pin { background: #059669; }
+.dc-important .dc-pin { background: #7c3aed; }
+.dc-warn .dc-pin { background: #d97706; }
+
+.dc-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text);
+}
+
+.dc-text {
+  color: var(--text);
+}
+
+.dc-text code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: 0.85em;
+  padding: 0.1em 0.38em;
+  border-radius: 5px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  word-break: break-word;
+}

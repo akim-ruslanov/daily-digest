@@ -293,6 +293,75 @@ class TestBuildSite(unittest.TestCase):
             with self.assertRaises(ValueError):
                 build_site.build_site(config_path=cfg, data_dir=data_dir, site_dir=site_dir)
 
+    def test_renders_mermaid_and_ascii_diagrams_with_comments_not_as_code(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cfg = root / "sources.json"
+            data_dir = root / "data" / "reports"
+            site_dir = root / "site"
+            data_dir.mkdir(parents=True)
+            _write_config(cfg)
+
+            report = _sample_report("2026-12-12", "Architecture diagrams & TS code.")
+            report["kind"] = "one-off"
+            report["sections"][0]["items"][0]["diagrams"] = [
+                {
+                    "title": "Layered Flow",
+                    "kind": "mermaid",
+                    "source": 'flowchart TD\n  A["UI <safe>"] --> B["Server"]',
+                    "comments": [
+                        {
+                            "label": "Layer 1",
+                            "kind": "important",
+                            "text": "Talks to `src/server/` over HTTP.",
+                        }
+                    ],
+                }
+            ]
+            report["sections"][0]["items"][0]["code_blocks"] = [
+                {
+                    "file": "architecture/legacy-box.diagram",
+                    "language": "diagram",
+                    "start_line": 1,
+                    "code": "+----+    +----+\n| UI | -> | DB |\n+----+    +----+",
+                    "annotations": [
+                        {
+                            "line": 2,
+                            "label": "Flow",
+                            "kind": "tip",
+                            "text": "Legacy ASCII diagram stays intact.",
+                        }
+                    ],
+                },
+                {
+                    "file": "src/provider.ts",
+                    "language": "typescript",
+                    "start_line": 1,
+                    "code": "export function hello(): string { return 'ok'; }",
+                },
+            ]
+            (data_dir / "2026-12-12-arch.json").write_text(json.dumps(report), encoding="utf-8")
+
+            build_site.build_site(config_path=cfg, data_dir=data_dir, site_dir=site_dir)
+            rendered = (site_dir / "reports" / "2026-12-12-arch.html").read_text(encoding="utf-8")
+            self.assertEqual(rendered.count('<figure class="diagram-window"'), 2)
+            self.assertEqual(rendered.count('<div class="ide-window"'), 1)
+            self.assertIn('<pre class="mermaid">flowchart TD', rendered)
+            self.assertIn("UI &lt;safe&gt;", rendered)
+            self.assertIn('<pre class="diagram-ascii">+----+', rendered)
+            self.assertIn("diagram-comment-card dc-important", rendered)
+            self.assertIn("Talks to <code>src/server/</code> over HTTP.", rendered)
+            self.assertIn("Legacy ASCII diagram stays intact.", rendered)
+            self.assertIn("mermaid.esm.min.mjs", rendered)
+            self.assertIn('<span class="tok-keyword">export</span>', rendered)
+
+            # Standard reports without Mermaid do not include the Mermaid script
+            plain = _sample_report("2026-12-11")
+            (data_dir / "2026-12-11.json").write_text(json.dumps(plain), encoding="utf-8")
+            build_site.build_site(config_path=cfg, data_dir=data_dir, site_dir=site_dir)
+            plain_html = (site_dir / "reports" / "2026-12-11.html").read_text(encoding="utf-8")
+            self.assertNotIn("mermaid.esm.min.mjs", plain_html)
+
 
 if __name__ == "__main__":
     unittest.main()
