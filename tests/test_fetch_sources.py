@@ -147,6 +147,21 @@ class TestFetchSources(unittest.TestCase):
             self.assertEqual(prior["date"], "2026-12-04")
             self.assertEqual(prior["covered_items"], [{"title": "Story 1", "url": "https://example.com/1"}])
 
+            # Newer Markdown daily report supersedes JSON and extracts markdown links for deduplication
+            (data_dir / "2026-12-09.md").write_text(
+                "---\ndate: 2026-12-09\nkind: daily\ntitle: \"Daily Briefing — 2026-12-09\"\n---\n\n"
+                "## AI\n### [New Release Notes](https://example.org/release)\nGreat update.\n",
+                encoding="utf-8",
+            )
+            prior_md = fetch_sources.load_prior_report_context(data_dir)
+            self.assertIsNotNone(prior_md)
+            assert prior_md is not None
+            self.assertEqual(prior_md["date"], "2026-12-09")
+            self.assertEqual(
+                prior_md["covered_items"],
+                [{"title": "New Release Notes", "url": "https://example.org/release"}],
+            )
+
     def test_parse_yahoo_chart_calculates_1d_and_5d_moves(self) -> None:
         raw = json.dumps(
             {

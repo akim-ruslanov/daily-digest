@@ -1,12 +1,13 @@
 .git
 .github
+docs
 logs
 tests
 deploy
 data/reports/*.json
-site/index.html
-site/latest.html
-site/reports/*.html
+data/reports/*.md
+site
+web/node_modules
 __pycache__
 *.pyc
 .DS_Store

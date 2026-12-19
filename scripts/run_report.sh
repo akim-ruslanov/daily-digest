@@ -32,7 +32,7 @@ if [[ -n "${SYNC_NOTE}" ]]; then
   echo "[$(date -Is)] Git sync: ${SYNC_NOTE}" | tee -a "${LOG_FILE}"
 fi
 
-PROMPT="Follow the daily-report skill (.agents/skills/daily-report/SKILL.md) to generate today's structured daily report (${DATE_STR}) from config/sources.json plus newly discovered high-signal resources, save it to data/reports/${DATE_STR}.json, and rebuild the HTML site with python3 scripts/build_site.py."
+PROMPT="Follow the daily-report skill (.agents/skills/daily-report/SKILL.md) to generate today's daily report (${DATE_STR}) from config/sources.json plus newly discovered high-signal resources, save it to data/reports/${DATE_STR}.md, and validate it with python3 scripts/build_site.py."
 
 ARGS=(
   -p "${PROMPT}"

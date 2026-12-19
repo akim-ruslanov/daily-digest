@@ -1,6 +1,6 @@
 # Daily Report Agent (`agy`)
 
-A local-first daily briefing generator powered by Google Antigravity (`agy`). It combines **user-provided sources** (feeds, URLs, local repos/notes, topics) with **agent-discovered resources**, writes validated JSON reports, renders a clean static HTML site, and serves it locally.
+A local-first daily briefing and technical report system powered by Google Antigravity (`agy`). Reports are authored as **GitHub-Flavored Markdown with YAML frontmatter** (legacy `.json` reports remain fully supported) and rendered live by a pre-built **React + Vite SPA** with universal fenced-block renderers (**Shiki** for 200+ code languages, **Mermaid** for diagrams, **Vega-Lite** for interactive charts, plus color-coded Market Movements tables and GitHub-style callouts).
 
 ## Project Layout
 
@@ -9,96 +9,70 @@ daily-report/
 ├── AGENTS.md                           # Project rules automatically loaded by agy
 ├── .agents/skills/daily-report/
 │   └── SKILL.md                        # Step-by-step daily report generation workflow
-├── config/sources.json                 # Edit this to customize topics, feeds, URLs, local paths
-├── templates/report.example.json       # Structured JSON report schema example
-├── data/reports/                       # Generated YYYY-MM-DD.json reports (gitignored)
+├── config/sources.json                 # Customize topics, stocks, feeds, URLs, local paths
+├── templates/
+│   ├── report.example.md               # Primary Markdown + frontmatter report template
+│   └── report.example.json             # Legacy structured JSON schema example
+├── data/reports/                       # Generated YYYY-MM-DD.md / YYYY-MM-DD-slug.md (gitignored)
+├── web/                                # React + TypeScript + Vite SPA (Shiki, Mermaid, Vega-Lite)
+├── site/                               # Compiled SPA output served by scripts/serve.py (gitignored)
 ├── scripts/
-│   ├── common.py                       # Shared config loader, timezone/date, HTML & atomic IO helpers
-│   ├── fetch_sources.py                # Concurrent stdlib stocks, RSS/RDF/Atom, URL & local path snapshotter
-│   ├── build_site.py                   # Validates JSON reports and renders site HTML atomically
-│   ├── serve.py                        # Hardened local HTTP server (default port 8790, /health, --watch)
-│   └── run_report.sh                   # Single canonical headless agy runner (TZ-aware, flock, auto-pull, logging)
-├── Dockerfile                          # Minimal Python 3.13 container for Coolify / Docker self-hosting
+│   ├── common.py                       # Shared config loader, timezone/date, atomic IO helpers
+│   ├── reports_store.py                # Unified .md + legacy .json parser, validator, & mtime cache
+│   ├── fetch_sources.py                # Concurrent stdlib stocks, RSS/RDF/Atom, URL & local snapshotter
+│   ├── build_site.py                   # Strict CLI validator for all reports in data/reports/
+│   ├── serve.py                        # Stdlib SPA + live /api/reports & /health HTTP server (port 8790)
+│   └── run_report.sh                   # Canonical headless agy runner (TZ-aware, flock, auto-pull, logging)
+├── Dockerfile                          # Multi-stage Node builder -> minimal Python 3.13 runtime
 ├── docker-compose.yml                  # Local Docker Compose setup (port 8790, ./data:/data:ro)
-├── .github/workflows/deploy.yml        # CI tests + Docker smoke test + Coolify deploy via deploy_workflows
+├── .github/workflows/deploy.yml        # CI tests + Docker smoke test + Coolify deploy
 ├── SELF_HOSTING.md                     # Coolify + Tailscale + host agy timer setup guide
-├── site/                               # Hosted static site root
-│   ├── assets/style.css
-│   ├── reports/                        # Rendered YYYY-MM-DD.html reports (gitignored)
-│   ├── index.html                      # Rendered archive + latest report landing page (gitignored)
-│   └── latest.html                     # Redirects to newest report or index.html (gitignored)
 ├── tests/                              # Stdlib unittest suite
 └── deploy/                             # systemd user services/timer, cron, and sidecar examples
 ```
 
+## Supported Markdown Visuals (Zero Custom Modules Needed)
+
+Drop any `.md` file with YAML frontmatter into `data/reports/` and `scripts/serve.py` serves it immediately:
+
+- **Interactive Charts (`` ```vega-lite `` or `` ```chart ``)**: Any Vega-Lite JSON spec (bar, line, area, scatter, heatmap, sparkline, layered) with responsive dark/light theming and tooltips.
+- **Diagrams (`` ```mermaid ``)**: Flowcharts, sequence, state, ER, Gantt, and timelines with strict security mode and source toggle.
+- **Syntax-Highlighted Code (`` ```<lang> title="file.py" start=10 highlight=12-15 ``)**: Powered by **Shiki** (200+ languages), line numbers, highlighted ranges, and one-click copy.
+- **Market Movements (`markets:` in frontmatter or `` ```markets `` JSON block)**: Color-coded 1D / 5D delta pills.
+- **Callouts**: GitHub-style `> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, `> [!CAUTION]`.
+
 ## Quick Start
 
-### 1. Switch into the project in `agy`
+### 1. Build the Web Viewer (Once)
 ```bash
-cd /home/mika/code/daily-report
-agy --project daily-report --new-project
+npm --prefix web install
+npm --prefix web run build
 ```
 
-### 2. Configure your sources
-Edit `config/sources.json` to set your:
-- `report` — title, IANA timezone (`report.timezone`), `max_items_per_section`, `lookback_hours`
-- `user_sources.topics` — subjects you care about (also drives agent self-discovery)
-- `user_sources.stocks` — ticker watchlist (e.g., `GOOGL`, `SPY`, `XEQT.TO`, `^GSPTSE`) for the Market Movements table
-- `user_sources.feeds` — RSS/RDF/Atom feeds
-- `user_sources.urls` — specific web pages or changelogs
-- `user_sources.local_paths` — local directories, markdown notes, or git repos
-- `agent_discovery` — guidance, domain preferences, and max discovered items
+### 2. Configure Sources
+Edit `config/sources.json` to set `report`, `user_sources` (`topics`, `stocks`, `feeds`, `urls`, `local_paths`), and `agent_discovery`.
 
-### 3. Generate a report (or build initial empty site)
-Initialize the static site before the first report:
-```bash
-python3 scripts/build_site.py
-```
-Generate interactively inside `agy`:
-```text
-Generate today's daily report
-```
-Or run headless from the shell:
+### 3. Generate & Validate Reports
+Generate interactively inside `agy` (`Generate today's daily report`) or headless:
 ```bash
 ./scripts/run_report.sh
 ```
-
-### 4. Host reports locally (or deploy via Coolify)
-See [SELF_HOSTING.md](SELF_HOSTING.md) for the full **Coolify + Tailscale + GitHub Actions deploy-on-push** setup (matching `easy-drop-in`).
-
-Run manually (defaults to loopback `127.0.0.1:8790`; pass `--host 0.0.0.0` only if you want LAN access):
+Validate all reports in `data/reports/`:
 ```bash
-python3 scripts/serve.py --host 127.0.0.1 --port 8790 --watch
+python3 scripts/build_site.py
 ```
-Or with Docker Compose:
+
+### 4. Host Locally (or Deploy via Coolify)
+```bash
+python3 scripts/serve.py --host 127.0.0.1 --port 8790
+```
+Or with Docker Compose (multi-stage build compiles `web/` automatically):
 ```bash
 docker compose up --build -d
 ```
-Or install as a persistent user `systemd` service:
-```bash
-mkdir -p ~/.config/systemd/user
-cp deploy/daily-report-web.service ~/.config/systemd/user/
-systemctl --user daemon-reload
-systemctl --user enable --now daily-report-web.service
-```
-Then open `http://127.0.0.1:8790/`.
+Then open `http://127.0.0.1:8790/`. Any new `.md` or `.json` file added to `data/reports/` appears immediately without restarting or rebuilding.
 
-### 5. Schedule daily runs
-**Option A — `systemd` user timer (recommended on Debian):**
-```bash
-mkdir -p ~/.config/systemd/user
-cp deploy/daily-report.service deploy/daily-report.timer ~/.config/systemd/user/
-systemctl --user daemon-reload
-systemctl --user enable --now daily-report.timer
-systemctl --user list-timers
-```
-*(Run `sudo loginctl enable-linger "$USER"` so user timers & web server keep running when logged out.)*
-
-**Option B — `cron`:** See `deploy/cron.example`.
-
-**Option C — Antigravity Sidecar:** Copy `deploy/sidecar.json.example` to `~/.gemini/config/sidecars/daily-report/sidecar.json`.
-
-### 6. Run tests
+### 5. Run Tests
 ```bash
 python3 -m unittest discover -s tests -v
 ```

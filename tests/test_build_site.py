@@ -9,6 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 import build_site  # noqa: E402
+import reports_store  # noqa: E402
 
 
 def _write_config(path: Path, title: str = "Daily Briefing", tz: str = "America/Denver") -> None:
@@ -18,7 +19,7 @@ def _write_config(path: Path, title: str = "Daily Briefing", tz: str = "America/
     )
 
 
-def _sample_report(date: str, summary: str = "Today's highlights & <security> updates.") -> dict:
+def _sample_json_report(date: str, summary: str = "Today's highlights & <security> updates.") -> dict:
     return {
         "date": date,
         "summary": summary,
@@ -33,16 +34,7 @@ def _sample_report(date: str, summary: str = "Today's highlights & <security> up
                 "five_day_change_pct": -0.4,
                 "note": "AI cloud momentum",
                 "url": "https://finance.yahoo.com/quote/GOOGL/",
-            },
-            {
-                "symbol": "XEQT.TO",
-                "name": "iShares Core Equity ETF",
-                "price": 34.2,
-                "currency": "CAD",
-                "change_pct": -0.25,
-                "five_day_change_pct": 0.9,
-                "note": "Broad TSX & global pullback",
-            },
+            }
         ],
         "sections": [
             {
@@ -70,297 +62,179 @@ def _sample_report(date: str, summary: str = "Today's highlights & <security> up
     }
 
 
-class TestBuildSite(unittest.TestCase):
-    def test_build_renders_reports_escaping_apostrophes_and_html(self) -> None:
+SAMPLE_MD_REPORT = """---
+date: 2026-12-19
+kind: one-off
+title: "Rendering Options Deep Dive"
+generated_at: "2026-12-19 08:00 MST"
+summary: "Unified Markdown report with Vega-Lite charts, Mermaid diagrams, and Shiki code."
+tags: ["Architecture", "charts", "architecture"]
+executive_summary:
+  - "Single Markdown format replaces bespoke JSON schemas."
+  - "Vega-Lite handles every chart type declaratively."
+markets:
+  - symbol: GOOGL
+    name: Alphabet
+    price: 192.45
+    currency: USD
+    change_pct: 1.35
+    five_day_change_pct: 2.8
+    note: "AI cloud momentum"
+    url: "https://finance.yahoo.com/quote/GOOGL/"
+notes:
+  - "All feeds healthy."
+---
+
+## Architecture Flow
+
+```mermaid
+flowchart LR
+  A[Markdown] --> B[React SPA]
+```
+
+## Codebase Breakdown
+
+```vega-lite
+{"mark": "bar", "data": {"values": [{"x": "A", "y": 10}]}}
+```
+
+```python title="scripts/serve.py" start=1 highlight=2
+def hello():
+    return "world"
+```
+"""
+
+
+class TestReportStoreAndValidation(unittest.TestCase):
+    def test_parses_markdown_frontmatter_and_detects_visual_capabilities(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             cfg = root / "sources.json"
             data_dir = root / "data" / "reports"
-            site_dir = root / "site"
             data_dir.mkdir(parents=True)
-            _write_config(cfg, title="Mika's Briefing")
+            _write_config(cfg)
 
-            (data_dir / "2026-12-04.json").write_text(
-                json.dumps(_sample_report("2026-12-04", "Yesterday's news.")), encoding="utf-8"
-            )
+            (data_dir / "2026-12-19-rendering-options.md").write_text(SAMPLE_MD_REPORT, encoding="utf-8")
+
+            reports = build_site.validate_reports(config_path=cfg, data_dir=data_dir)
+            self.assertEqual(len(reports), 1)
+            r = reports[0]
+            self.assertEqual(r.stem, "2026-12-19-rendering-options")
+            self.assertEqual(r.format, "markdown")
+            self.assertEqual(r.kind, "one-off")
+            self.assertEqual(r.tags, ["architecture", "charts"])
+            self.assertTrue(r.has_code_blocks)
+            self.assertTrue(r.has_diagrams)
+            self.assertTrue(r.has_charts)
+            self.assertEqual(len(r.markets), 1)
+            self.assertEqual(r.markets[0]["symbol"], "GOOGL")
+            self.assertEqual(r.markets[0]["change_pct"], "+1.35%")
+            self.assertEqual(r.executive_summary[0], "Single Markdown format replaces bespoke JSON schemas.")
+
+    def test_loads_both_markdown_and_legacy_json_and_prefers_markdown_on_collision(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cfg = root / "sources.json"
+            data_dir = root / "data" / "reports"
+            data_dir.mkdir(parents=True)
+            _write_config(cfg)
+
             (data_dir / "2026-12-05.json").write_text(
-                json.dumps(_sample_report("2026-12-05")), encoding="utf-8"
+                json.dumps(_sample_json_report("2026-12-05", "Legacy JSON briefing.")),
+                encoding="utf-8",
+            )
+            (data_dir / "2026-12-06.json").write_text(
+                json.dumps(_sample_json_report("2026-12-06", "Old JSON version.")),
+                encoding="utf-8",
+            )
+            (data_dir / "2026-12-06.md").write_text(
+                "---\ndate: 2026-12-06\nsummary: \"New Markdown version.\"\n---\n\n## Hello\nBody text.\n",
+                encoding="utf-8",
             )
 
-            reports = build_site.build_site(config_path=cfg, data_dir=data_dir, site_dir=site_dir)
-            self.assertEqual([r.date for r in reports], ["2026-12-05", "2026-12-04"])
+            reports = build_site.validate_reports(config_path=cfg, data_dir=data_dir)
+            self.assertEqual([(r.stem, r.format) for r in reports], [("2026-12-06", "markdown"), ("2026-12-05", "json")])
+            self.assertEqual(reports[0].summary, "New Markdown version.")
+            self.assertEqual(reports[1].summary, "Legacy JSON briefing.")
 
-            report_html = (site_dir / "reports" / "2026-12-05.html").read_text(encoding="utf-8")
-            self.assertIn("Today&#x27;s highlights &amp; &lt;security&gt; updates.", report_html)
-            self.assertIn("DSA-1234 &lt;kernel&gt;", report_html)
-            self.assertIn("Market Movements", report_html)
-            self.assertIn("192.45 USD", report_html)
-            self.assertIn('class="delta delta-up">+1.35%</span>', report_html)
-            self.assertIn('class="delta delta-down">-0.25%</span>', report_html)
-            self.assertIn('class="badge badge-user">User Source</span>', report_html)
-            self.assertIn('class="badge badge-agent">Agent Discovered</span>', report_html)
-            self.assertIn("Source Status &amp; Notes", report_html)
-
-            index_html = (site_dir / "index.html").read_text(encoding="utf-8")
-            self.assertIn("Mika&#x27;s Briefing", index_html)
-            self.assertIn("Today&#x27;s highlights &amp; &lt;security&gt; updates.", index_html)
-
-            latest_html = (site_dir / "latest.html").read_text(encoding="utf-8")
-            self.assertIn("url=reports/2026-12-05.html", latest_html)
-
-    def test_empty_archive_removes_orphan_html_and_redirects_latest_to_index(self) -> None:
+    def test_rejects_mismatched_date_or_invalid_market_url(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             cfg = root / "sources.json"
             data_dir = root / "data" / "reports"
-            site_dir = root / "site"
             data_dir.mkdir(parents=True)
             _write_config(cfg)
 
-            (data_dir / "2026-12-05.json").write_text(json.dumps(_sample_report("2026-12-05")), encoding="utf-8")
-            build_site.build_site(config_path=cfg, data_dir=data_dir, site_dir=site_dir)
-            self.assertTrue((site_dir / "reports" / "2026-12-05.html").exists())
+            (data_dir / "2026-12-10.md").write_text(
+                "---\ndate: 2026-12-11\nsummary: \"Wrong date\"\n---\nBody\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "does not match filename"):
+                build_site.validate_reports(config_path=cfg, data_dir=data_dir)
 
-            # Remove all report JSONs and rebuild
-            (data_dir / "2026-12-05.json").unlink()
-            reports = build_site.build_site(config_path=cfg, data_dir=data_dir, site_dir=site_dir)
-            self.assertEqual(reports, [])
-            self.assertFalse((site_dir / "reports" / "2026-12-05.html").exists())
-            latest_html = (site_dir / "latest.html").read_text(encoding="utf-8")
-            self.assertIn("url=index.html", latest_html)
+            (data_dir / "2026-12-10.md").write_text(
+                "---\ndate: 2026-12-10\nmarkets:\n  - symbol: GOOGL\n    price: 100\n    url: javascript:alert(1)\n---\nBody\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "http\\(s\\) URL"):
+                build_site.validate_reports(config_path=cfg, data_dir=data_dir)
 
-    def test_rejects_unsafe_url_and_mismatched_date_without_modifying_site(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            cfg = root / "sources.json"
-            data_dir = root / "data" / "reports"
-            site_dir = root / "site"
-            data_dir.mkdir(parents=True)
-            _write_config(cfg)
+    def test_promotes_legacy_mermaid_code_blocks_to_diagrams(self) -> None:
+        raw = _sample_json_report("2026-12-12")
+        raw["sections"][0]["items"][0]["code_blocks"] = [
+            {
+                "file": "architecture.mmd",
+                "language": "mermaid",
+                "code": "flowchart LR\n  A --> B",
+                "annotations": [{"line": 1, "label": "Flow", "kind": "tip", "text": "Simple flow"}],
+            }
+        ]
+        parsed = reports_store.parse_json_report(
+            raw,
+            expected_date="2026-12-12",
+            default_title_prefix="Daily Briefing",
+            tz_name="UTC",
+        )
+        item = parsed.sections[0]["items"][0]  # type: ignore[index]
+        self.assertEqual(len(item["code_blocks"]), 0)
+        self.assertEqual(len(item["diagrams"]), 1)
+        self.assertEqual(item["diagrams"][0]["kind"], "mermaid")
+        self.assertTrue(parsed.has_diagrams)
 
-            bad = _sample_report("2026-12-05")
-            bad["sections"][0]["items"][0]["url"] = "javascript:alert(1)"
-            (data_dir / "2026-12-05.json").write_text(json.dumps(bad), encoding="utf-8")
+    def test_markdown_without_frontmatter_falls_back_to_h1_and_first_paragraph(self) -> None:
+        parsed = reports_store.parse_markdown_report(
+            "# Quick Architecture Note\n\nThis note explains the new pipeline.\n",
+            expected_date="2026-12-19",
+            default_title_prefix="Daily Briefing",
+            tz_name="UTC",
+            slug="quick-note",
+        )
+        self.assertEqual(parsed.title, "Quick Architecture Note")
+        self.assertEqual(parsed.kind, "one-off")
+        self.assertEqual(parsed.summary, "This note explains the new pipeline.")
 
-            with self.assertRaises(ValueError):
-                build_site.build_site(config_path=cfg, data_dir=data_dir, site_dir=site_dir)
-            self.assertFalse((site_dir / "index.html").exists())
-
-            mismatch = _sample_report("2026-12-04")
-            (data_dir / "2026-12-05.json").write_text(json.dumps(mismatch), encoding="utf-8")
-            with self.assertRaises(ValueError):
-                build_site.build_site(config_path=cfg, data_dir=data_dir, site_dir=site_dir)
-
-    def test_supports_multiple_slugged_reports_on_same_date(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            cfg = root / "sources.json"
-            data_dir = root / "data" / "reports"
-            site_dir = root / "site"
-            data_dir.mkdir(parents=True)
-            _write_config(cfg)
-
-            first = _sample_report("2026-12-08", "Morning daily briefing.")
-            first["title"] = "Daily Briefing — 2026-12-08"
-            first["generated_at"] = "2026-12-08 09:00 MST"
-
-            second = _sample_report("2026-12-08", "Evening Cursor plugins report.")
-            second["title"] = "Cursor Plugins Skills"
-            second["generated_at"] = "2026-12-08 23:10 MST"
-            second["tags"] = ["cursor", "plugins"]
-
-            (data_dir / "2026-12-08.json").write_text(json.dumps(first), encoding="utf-8")
-            (data_dir / "2026-12-08-cursor-plugins.json").write_text(json.dumps(second), encoding="utf-8")
-
-            reports = build_site.build_site(config_path=cfg, data_dir=data_dir, site_dir=site_dir)
-            self.assertEqual([r.filename for r in reports], ["2026-12-08-cursor-plugins.html", "2026-12-08.html"])
-            self.assertEqual([r.kind for r in reports], ["one-off", "daily"])
-            self.assertTrue((site_dir / "reports" / "2026-12-08.html").exists())
-            self.assertTrue((site_dir / "reports" / "2026-12-08-cursor-plugins.html").exists())
-
-            # latest.html stays pointed at the newest daily report rather than getting hijacked by a one-off
-            latest_html = (site_dir / "latest.html").read_text(encoding="utf-8")
-            self.assertIn("url=reports/2026-12-08.html", latest_html)
-
-            # Separate category pages cleanly isolate daily vs one-off reports
-            daily_html = (site_dir / "daily.html").read_text(encoding="utf-8")
-            self.assertIn("Daily Briefing — 2026-12-08", daily_html)
-            self.assertNotIn("Cursor Plugins Skills", daily_html)
-
-            one_offs_html = (site_dir / "one-offs.html").read_text(encoding="utf-8")
-            self.assertIn("Cursor Plugins Skills", one_offs_html)
-            self.assertIn("One-Off Report", one_offs_html)
-            self.assertIn("cursor", one_offs_html)
-            self.assertNotIn("Daily Briefing — 2026-12-08", one_offs_html)
-
-            index_html = (site_dir / "index.html").read_text(encoding="utf-8")
-            self.assertIn("Latest Daily Report", index_html)
-            self.assertIn("Latest One-Off Report", index_html)
-            self.assertIn("One-Off Reports &amp; Walkthroughs", index_html)
-
-    def test_renders_ide_code_blocks_annotations_and_escapes_html(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            cfg = root / "sources.json"
-            data_dir = root / "data" / "reports"
-            site_dir = root / "site"
-            data_dir.mkdir(parents=True)
-            _write_config(cfg)
-
-            report = _sample_report("2026-12-08", "IDE code walkthrough.")
-            report["executive_summary"] = [
-                "Runs `agy -p <prompt>` via `llm.py` with **zero** daemons."
-            ]
-            report["sections"][0]["items"][0]["bullets"] = ["Key bullet with <tag> & `code`."]
-            report["sections"][0]["items"][0]["code_blocks"] = [
-                {
-                    "file": "src/app.py",
-                    "language": "python",
-                    "start_line": 10,
-                    "code": "def greet(name: str) -> str:\n    # safe <script> comment\n    return f'hi {name}'",
-                    "annotations": [
-                        {
-                            "line": 10,
-                            "end_line": 12,
-                            "label": "Entry",
-                            "kind": "tip",
-                            "text": "Returns a formatted greeting via `greet()` & escapes <html/>.",
-                        }
-                    ],
-                }
-            ]
-            (data_dir / "2026-12-08.json").write_text(json.dumps(report), encoding="utf-8")
-
-            build_site.build_site(config_path=cfg, data_dir=data_dir, site_dir=site_dir)
-            rendered = (site_dir / "reports" / "2026-12-08.html").read_text(encoding="utf-8")
-            self.assertIn('class="has-code-walkthrough"', rendered)
-            self.assertIn("Code Explorer", rendered)
-            self.assertIn("Runs <code>agy -p &lt;prompt&gt;</code> via <code>llm.py</code> with <strong>zero</strong> daemons.", rendered)
-            self.assertIn("src/app.py", rendered)
-            self.assertIn("L10&ndash;L12", rendered)
-            self.assertIn("tok-keyword", rendered)
-            self.assertIn("safe &lt;script&gt; comment", rendered)
-            self.assertNotIn("<script>", rendered)
-            self.assertIn("ann-card-tip", rendered)
-            self.assertIn("via <code>greet()</code> &amp; escapes &lt;html/&gt;.", rendered)
-            self.assertIn("Key bullet with &lt;tag&gt; &amp; <code>code</code>.", rendered)
-
-    def test_rejects_invalid_code_block_annotation(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            cfg = root / "sources.json"
-            data_dir = root / "data" / "reports"
-            site_dir = root / "site"
-            data_dir.mkdir(parents=True)
-            _write_config(cfg)
-
-            bad = _sample_report("2026-12-08")
-            bad["sections"][0]["items"][0]["code_blocks"] = [
-                {
-                    "file": "src/app.py",
-                    "start_line": 5,
-                    "code": "x = 1",
-                    "annotations": [{"line": 5, "end_line": 4, "text": "invalid range"}],
-                }
-            ]
-            (data_dir / "2026-12-08.json").write_text(json.dumps(bad), encoding="utf-8")
-            with self.assertRaises(ValueError):
-                build_site.build_site(config_path=cfg, data_dir=data_dir, site_dir=site_dir)
-
-    def test_code_walkthrough_badge_and_invalid_kind_rejection(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            cfg = root / "sources.json"
-            data_dir = root / "data" / "reports"
-            site_dir = root / "site"
-            data_dir.mkdir(parents=True)
-            _write_config(cfg)
-
-            wt = _sample_report("2026-12-09", "Walkthrough summary.")
-            wt["kind"] = "one-off"
-            wt["sections"][0]["items"][0]["code_blocks"] = [
-                {"file": "src/main.py", "language": "python", "start_line": 1, "code": "print('ok')"}
-            ]
-            (data_dir / "2026-12-09-walkthrough.json").write_text(json.dumps(wt), encoding="utf-8")
-
-            build_site.build_site(config_path=cfg, data_dir=data_dir, site_dir=site_dir)
-            one_offs_html = (site_dir / "one-offs.html").read_text(encoding="utf-8")
-            self.assertIn("Code Walkthrough", one_offs_html)
-
-            bad = _sample_report("2026-12-09")
-            bad["kind"] = "unknown-category"
-            (data_dir / "2026-12-09-walkthrough.json").write_text(json.dumps(bad), encoding="utf-8")
-            with self.assertRaises(ValueError):
-                build_site.build_site(config_path=cfg, data_dir=data_dir, site_dir=site_dir)
-
-    def test_renders_mermaid_and_ascii_diagrams_with_comments_not_as_code(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            cfg = root / "sources.json"
-            data_dir = root / "data" / "reports"
-            site_dir = root / "site"
-            data_dir.mkdir(parents=True)
-            _write_config(cfg)
-
-            report = _sample_report("2026-12-12", "Architecture diagrams & TS code.")
-            report["kind"] = "one-off"
-            report["sections"][0]["items"][0]["diagrams"] = [
-                {
-                    "title": "Layered Flow",
-                    "kind": "mermaid",
-                    "source": 'flowchart TD\n  A["UI <safe>"] --> B["Server"]',
-                    "comments": [
-                        {
-                            "label": "Layer 1",
-                            "kind": "important",
-                            "text": "Talks to `src/server/` over HTTP.",
-                        }
-                    ],
-                }
-            ]
-            report["sections"][0]["items"][0]["code_blocks"] = [
-                {
-                    "file": "architecture/legacy-box.diagram",
-                    "language": "diagram",
-                    "start_line": 1,
-                    "code": "+----+    +----+\n| UI | -> | DB |\n+----+    +----+",
-                    "annotations": [
-                        {
-                            "line": 2,
-                            "label": "Flow",
-                            "kind": "tip",
-                            "text": "Legacy ASCII diagram stays intact.",
-                        }
-                    ],
-                },
-                {
-                    "file": "src/provider.ts",
-                    "language": "typescript",
-                    "start_line": 1,
-                    "code": "export function hello(): string { return 'ok'; }",
-                },
-            ]
-            (data_dir / "2026-12-12-arch.json").write_text(json.dumps(report), encoding="utf-8")
-
-            build_site.build_site(config_path=cfg, data_dir=data_dir, site_dir=site_dir)
-            rendered = (site_dir / "reports" / "2026-12-12-arch.html").read_text(encoding="utf-8")
-            self.assertEqual(rendered.count('<figure class="diagram-window"'), 2)
-            self.assertEqual(rendered.count('<div class="ide-window"'), 1)
-            self.assertIn('<pre class="mermaid">flowchart TD', rendered)
-            self.assertIn("UI &lt;safe&gt;", rendered)
-            self.assertIn('<pre class="diagram-ascii">+----+', rendered)
-            self.assertIn("diagram-comment-card dc-important", rendered)
-            self.assertIn("Talks to <code>src/server/</code> over HTTP.", rendered)
-            self.assertIn("Legacy ASCII diagram stays intact.", rendered)
-            self.assertIn("mermaid.esm.min.mjs", rendered)
-            self.assertIn('<span class="tok-keyword">export</span>', rendered)
-
-            # Standard reports without Mermaid do not include the Mermaid script
-            plain = _sample_report("2026-12-11")
-            (data_dir / "2026-12-11.json").write_text(json.dumps(plain), encoding="utf-8")
-            build_site.build_site(config_path=cfg, data_dir=data_dir, site_dir=site_dir)
-            plain_html = (site_dir / "reports" / "2026-12-11.html").read_text(encoding="utf-8")
-            self.assertNotIn("mermaid.esm.min.mjs", plain_html)
+    def test_single_pass_fence_scanner_ignores_fenced_links_and_blank_lines(self) -> None:
+        md = (
+            "````markdown\n"
+            "# Fake Title Inside Fence\n\n"
+            "[Fake Link](https://ignored.example.com/fake)\n"
+            "```python\n"
+            "x = 1\n"
+            "```\n"
+            "````\n\n"
+            "Real opening paragraph.\n\n"
+            "### [Real Story](https://real.example.com/story)\n"
+        )
+        parsed = reports_store.parse_markdown_report(
+            md,
+            expected_date="2026-12-19",
+            default_title_prefix="Daily Briefing",
+            tz_name="UTC",
+        )
+        self.assertEqual(parsed.title, "Daily Briefing — 2026-12-19")
+        self.assertEqual(parsed.summary, "Real opening paragraph.")
+        self.assertTrue(parsed.has_code_blocks)
+        self.assertEqual(parsed.covered_items, [{"title": "Real Story", "url": "https://real.example.com/story"}])
 
 
 if __name__ == "__main__":

@@ -392,51 +392,9 @@ def inspect_local_path(entry: LocalPathConfig, *, lookback_hours: int = 36) -> L
 
 
 def load_prior_report_context(data_dir: Path) -> dict[str, Any] | None:
-    if not data_dir.exists():
-        return None
+    from reports_store import latest_daily_context
 
-    daily_candidates: list[tuple[str, int, str, Path, dict[str, Any]]] = []
-    for path in data_dir.glob("*.json"):
-        try:
-            date_str, slug = parse_report_stem(path.stem)
-        except ValueError:
-            continue
-        try:
-            raw = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            continue
-        if not isinstance(raw, dict):
-            continue
-
-        raw_kind = str(raw.get("kind") or "").strip().lower()
-        effective_kind = raw_kind if raw_kind else ("one-off" if slug else "daily")
-        if effective_kind != "daily":
-            continue
-
-        try:
-            mtime = path.stat().st_mtime_ns
-        except OSError:
-            mtime = 0
-        daily_candidates.append((date_str, mtime, path.stem, path, raw))
-
-    if not daily_candidates:
-        return None
-
-    daily_candidates.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)
-    latest_date, _, _, _, raw = daily_candidates[0]
-
-    covered_items = [
-        {"title": item.get("title", ""), "url": item.get("url")}
-        for section in (raw.get("sections") or [])
-        if isinstance(section, dict)
-        for item in (section.get("items") or [])
-        if isinstance(item, dict) and item.get("title")
-    ]
-    return {
-        "date": raw.get("date", latest_date),
-        "title": raw.get("title", ""),
-        "covered_items": covered_items,
-    }
+    return latest_daily_context(data_dir)
 
 
 def _as_float(value: Any) -> float | None:

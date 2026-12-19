@@ -1,0 +1,173 @@
+/* Tables (Market Movements & GFM) */
+.table-wrap {
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.md-table-wrap,
+.embedded-markets {
+  margin: 1.15rem 0;
+}
+
+.market-table,
+.md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.market-table th,
+.market-table td,
+.md-table th,
+.md-table td {
+  padding: 0.68rem 0.85rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.market-table tr:last-child td,
+.md-table tr:last-child td {
+  border-bottom: none;
+}
+
+.market-table th,
+.md-table th {
+  font-size: 0.76rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: var(--surface-alt);
+}
+
+.market-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.delta {
+  display: inline-block;
+  font-weight: 600;
+  font-size: 0.8rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 6px;
+}
+
+.delta-up {
+  background: var(--up-bg);
+  color: var(--up-fg);
+}
+
+.delta-down {
+  background: var(--down-bg);
+  color: var(--down-fg);
+}
+
+.delta-flat {
+  background: var(--surface-alt);
+  color: var(--muted);
+}
+
+/* Editorial Markdown Typography */
+.markdown-body {
+  font-size: 0.98rem;
+}
+
+.markdown-body > h1:first-child {
+  display: none;
+}
+
+.markdown-body h2 {
+  font-size: 1.32rem;
+  margin: 2rem 0 0.85rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--border);
+  letter-spacing: -0.015em;
+}
+
+.markdown-body h3 {
+  font-size: 1.08rem;
+  margin: 1.5rem 0 0.55rem;
+}
+
+.markdown-body p {
+  margin: 0.7rem 0;
+}
+
+.markdown-body ul,
+.markdown-body ol {
+  margin: 0.6rem 0 0.9rem;
+  padding-left: 1.45rem;
+}
+
+.markdown-body li {
+  margin-bottom: 0.3rem;
+}
+
+.markdown-body hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 1.75rem 0;
+}
+
+.markdown-body blockquote {
+  margin: 1rem 0;
+  padding: 0.55rem 1rem;
+  border-left: 3px solid var(--border);
+  color: var(--muted);
+  background: var(--surface);
+  border-radius: 0 8px 8px 0;
+}
+
+.markdown-body img {
+  max-width: 100%;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+
+.inline-code,
+.summary-box code,
+.card p code,
+.item-bullets code,
+.notes-list code,
+.dc-text code,
+.ann-text code {
+  font-size: 0.85em;
+  padding: 0.1rem 0.36rem;
+  border-radius: 5px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+}
+
+/* GitHub-Style Alert Callouts (uses shared --tone from base.css) */
+.callout {
+  margin: 1.15rem 0;
+  padding: 0.85rem 1.05rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--tone, var(--accent));
+  background: var(--surface);
+}
+
+.callout-title {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 0.35rem;
+  color: var(--tone, var(--accent));
+}
+
+.callout-body p:first-child {
+  margin-top: 0;
+}
+
+.callout-body p:last-child {
+  margin-bottom: 0;
+}

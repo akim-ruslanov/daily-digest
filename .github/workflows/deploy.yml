@@ -44,6 +44,7 @@ jobs:
           for i in $(seq 1 15); do
             if curl -fsS http://127.0.0.1:18790/health | grep -q '"ok": true'; then
               curl -fsS http://127.0.0.1:18790/ | grep -qi 'Daily Briefing'
+              curl -fsS http://127.0.0.1:18790/api/reports | grep -q '"reports"'
               exit 0
             fi
             sleep 1
