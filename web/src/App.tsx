@@ -6,6 +6,19 @@ import { useTheme } from "./hooks/useTheme";
 import { Link, RouterProvider, useRouter } from "./lib/router";
 import type { ReportsListResponse } from "./types";
 
+function formatEditionDate(): string {
+  try {
+    return new Intl.DateTimeFormat("en-US", {
+      weekday: "long",
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    }).format(new Date());
+  } catch {
+    return new Date().toDateString();
+  }
+}
+
 function AppShell() {
   const [theme, toggleTheme] = useTheme();
   const { route, navigate } = useRouter();
@@ -48,51 +61,66 @@ function AppShell() {
   const siteTitle = indexData?.config.title ?? "Daily Briefing";
   const dailyCount = indexData?.counts.daily ?? 0;
   const oneOffCount = indexData?.counts.one_off ?? 0;
-  const metaLine = indexData
-    ? `${dailyCount} daily · ${oneOffCount} one-off · Updated ${indexData.updated_at}`
-    : "Loading reports...";
+  const editionDate = formatEditionDate();
+  const editionStatus = indexData
+    ? `${dailyCount} Daily · ${oneOffCount} Deep Dives · Updated ${indexData.updated_at}`
+    : "Loading edition…";
 
   return (
-    <div className={route.view === "report" ? "container container-wide" : "container"}>
-      <header className="site-header">
-        <div>
+    <div className={route.view === "report" ? "container container-article" : "container"}>
+      <header className="masthead">
+        <div className="masthead-utility">
+          <div className="masthead-date">
+            <span className="masthead-date-main">{editionDate}</span>
+            <span className="masthead-sub">Local Broadsheet Edition</span>
+          </div>
+
+          <div className="masthead-actions">
+            <span className="masthead-edition-meta">{editionStatus}</span>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => void fetchIndex()}
+              title="Refresh edition"
+              aria-label="Refresh report list"
+            >
+              <RefreshCw size={14} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={toggleTheme}
+              title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+              aria-label="Toggle color theme"
+            >
+              {theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}
+            </button>
+          </div>
+        </div>
+
+        <div className="masthead-title-row">
           <h1 className="site-title">
             <Link to="/">{siteTitle}</Link>
           </h1>
-          <div className="meta">{metaLine}</div>
+          <p className="masthead-motto">Markets, Engineering &amp; Self-Hosted Dispatches</p>
         </div>
 
-        <nav className="header-controls" aria-label="Primary">
-          <div className="site-nav">
-            <Link className={route.view === "overview" ? "nav-tab is-active" : "nav-tab"} to="/">
-              Overview
-            </Link>
-            <Link className={route.view === "daily" ? "nav-tab is-active" : "nav-tab"} to="/daily">
-              Daily <span className="nav-count">{dailyCount}</span>
-            </Link>
-            <Link className={route.view === "one-off" ? "nav-tab is-active" : "nav-tab"} to="/one-offs">
-              One-Offs <span className="nav-count">{oneOffCount}</span>
-            </Link>
-          </div>
-
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => void fetchIndex()}
-            title="Refresh report list"
-            aria-label="Refresh report list"
-          >
-            <RefreshCw size={15} />
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={toggleTheme}
-            title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-            aria-label="Toggle color theme"
-          >
-            {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
-          </button>
+        <nav className="section-nav" aria-label="Primary">
+          <Link className={route.view === "overview" ? "nav-tab is-active" : "nav-tab"} to="/">
+            Front Page
+          </Link>
+          <span className="nav-sep" aria-hidden="true">
+            &middot;
+          </span>
+          <Link className={route.view === "daily" ? "nav-tab is-active" : "nav-tab"} to="/daily">
+            Daily Briefings <span className="nav-count">{dailyCount}</span>
+          </Link>
+          <span className="nav-sep" aria-hidden="true">
+            &middot;
+          </span>
+          <Link className={route.view === "one-off" ? "nav-tab is-active" : "nav-tab"} to="/one-offs">
+            Deep Dives &amp; Walkthroughs <span className="nav-count">{oneOffCount}</span>
+          </Link>
         </nav>
       </header>
 
@@ -101,12 +129,12 @@ function AppShell() {
           <ReportView stem={route.stem} theme={theme} />
         ) : error ? (
           <section className="summary-box">
-            <h2>Unable to load reports</h2>
+            <h2>Unable to Load Edition</h2>
             <p className="meta">{error}</p>
           </section>
         ) : loading && !indexData ? (
           <section className="summary-box">
-            <p className="meta">Loading reports&hellip;</p>
+            <p className="meta">Typesetting today&rsquo;s edition&hellip;</p>
           </section>
         ) : (
           <ArchivePage
@@ -116,9 +144,12 @@ function AppShell() {
         )}
       </main>
 
-      <footer>
-        Hosted locally &middot; Rendered live from Markdown &amp; JSON via{" "}
-        <code>Shiki</code>, <code>Mermaid</code> &amp; <code>Vega-Lite</code>
+      <footer className="colophon">
+        <div className="colophon-title">{siteTitle}</div>
+        <div className="colophon-meta">
+          Hosted locally &middot; Rendered live from Markdown &amp; JSON via{" "}
+          <code>Shiki</code>, <code>Mermaid</code> &amp; <code>Vega-Lite</code>
+        </div>
       </footer>
     </div>
   );

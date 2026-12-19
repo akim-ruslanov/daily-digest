@@ -1,6 +1,21 @@
 import { BarChart3, Code2, GitBranch } from "lucide-react";
 import type { ReportFormat, ReportKind } from "../types";
 
+const MONTHS = ["Jan.", "Feb.", "Mar.", "Apr.", "May", "June", "July", "Aug.", "Sept.", "Oct.", "Nov.", "Dec."];
+
+/**
+ * Format an ISO YYYY-MM-DD date in AP / NYT newspaper style (e.g., "Dec. 19, 2026").
+ */
+export function formatEditorialDate(isoDate: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim());
+  if (!m) return isoDate;
+  const year = Number(m[1]);
+  const monthIdx = Number(m[2]) - 1;
+  const day = Number(m[3]);
+  if (monthIdx < 0 || monthIdx > 11 || Number.isNaN(day)) return isoDate;
+  return `${MONTHS[monthIdx]} ${day}, ${year}`;
+}
+
 interface ReportFlags {
   kind: ReportKind;
   category_label: string;

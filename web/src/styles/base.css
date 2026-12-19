@@ -1,58 +1,87 @@
 :root,
 :root[data-theme="light"] {
-  --bg: #f8fafc;
+  --font-display: "Playfair Display", Georgia, "Times New Roman", serif;
+  --font-serif: "Newsreader", Georgia, "Times New Roman", serif;
+  --font-sans: "Libre Franklin", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Warm archival newsprint & rich printer's ink */
+  --bg: #faf8f4;
   --surface: #ffffff;
-  --surface-alt: #f1f5f9;
-  --text: #0f172a;
-  --muted: #475569;
-  --border: #e2e8f0;
-  --accent: #2563eb;
-  --accent-soft: #eff6ff;
-  --user-badge-bg: #ecfdf5;
-  --user-badge-fg: #047857;
-  --agent-badge-bg: #f5f3ff;
-  --agent-badge-fg: #6d28d9;
-  --up-bg: #ecfdf5;
-  --up-fg: #047857;
-  --down-bg: #fef2f2;
-  --down-fg: #b91c1c;
+  --surface-alt: #f3efe7;
+  --text: #121212;
+  --text-body: #242424;
+  --muted: #5a5751;
+  --border: #d8d3c8;
+  --border-light: #e7e2d8;
+  --rule-heavy: #121212;
+
+  /* NYT steel-blue links + prestige editorial crimson accents */
+  --accent: #326891;
+  --accent-hover: #1d4a6e;
+  --accent-soft: #edf3f8;
+  --editorial-red: #9b1c1c;
+  --editorial-red-soft: #faefef;
+
+  --user-badge-bg: #eef5f0;
+  --user-badge-fg: #185c37;
+  --agent-badge-bg: #f3eef8;
+  --agent-badge-fg: #5b3286;
+
+  --up-bg: #eaf5ee;
+  --up-fg: #145c36;
+  --down-bg: #fbeded;
+  --down-fg: #a11d1d;
+
   --code-bg: #ffffff;
-  --code-header: #f1f5f9;
-  --code-gutter: #f8fafc;
-  --code-border: #cbd5e1;
-  --tone-info: #2563eb;
-  --tone-tip: #059669;
-  --tone-important: #7c3aed;
-  --tone-warn: #d97706;
-  --tone-danger: #dc2626;
+  --code-header: #f3efe7;
+  --code-gutter: #faf8f4;
+  --code-border: #cfc9bc;
+
+  --tone-info: #326891;
+  --tone-tip: #185c37;
+  --tone-important: #5b3286;
+  --tone-warn: #9a5b0c;
+  --tone-danger: #9b1c1c;
 }
 
 :root[data-theme="dark"] {
-  --bg: #0b1120;
-  --surface: #111827;
-  --surface-alt: #0f172a;
-  --text: #f1f5f9;
-  --muted: #94a3b8;
-  --border: #1e293b;
-  --accent: #60a5fa;
-  --accent-soft: #172554;
-  --user-badge-bg: #064e3b;
-  --user-badge-fg: #6ee7b7;
-  --agent-badge-bg: #3b0764;
-  --agent-badge-fg: #d8b4fe;
-  --up-bg: #064e3b;
-  --up-fg: #6ee7b7;
-  --down-bg: #450a0a;
-  --down-fg: #fca5a5;
-  --code-bg: #0d1117;
-  --code-header: #161b22;
-  --code-gutter: #0d1117;
-  --code-border: #30363d;
-  --tone-info: #60a5fa;
-  --tone-tip: #34d399;
-  --tone-important: #a78bfa;
-  --tone-warn: #fbbf24;
-  --tone-danger: #f87171;
+  --bg: #121211;
+  --surface: #191917;
+  --surface-alt: #21201d;
+  --text: #f0ede6;
+  --text-body: #ddd9d0;
+  --muted: #9e998e;
+  --border: #2f2e2a;
+  --border-light: #252420;
+  --rule-heavy: #e6e2d8;
+
+  --accent: #73a6ce;
+  --accent-hover: #9bc3e2;
+  --accent-soft: #1b2833;
+  --editorial-red: #e07272;
+  --editorial-red-soft: #2e1b1b;
+
+  --user-badge-bg: #172b20;
+  --user-badge-fg: #7dd3a2;
+  --agent-badge-bg: #271c33;
+  --agent-badge-fg: #cfb0f0;
+
+  --up-bg: #162b1f;
+  --up-fg: #7dd3a2;
+  --down-bg: #331818;
+  --down-fg: #f49797;
+
+  --code-bg: #141413;
+  --code-header: #1d1c1a;
+  --code-gutter: #141413;
+  --code-border: #33312c;
+
+  --tone-info: #73a6ce;
+  --tone-tip: #6bc493;
+  --tone-important: #c1a3e8;
+  --tone-warn: #e2a84b;
+  --tone-danger: #e07272;
 }
 
 * {
@@ -61,29 +90,35 @@
 
 body {
   margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+  font-family: var(--font-serif);
   background: var(--bg);
   color: var(--text);
-  line-height: 1.65;
+  line-height: 1.68;
+  font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 a {
   color: var(--accent);
   text-decoration: none;
+  text-underline-offset: 0.18em;
+  text-decoration-thickness: 1px;
 }
 
 a:hover {
+  color: var(--accent-hover);
   text-decoration: underline;
 }
 
 code {
-  font-family: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
 }
 
 .meta {
+  font-family: var(--font-sans);
   color: var(--muted);
-  font-size: 0.88rem;
+  font-size: 0.82rem;
 }
 
 /* Shared Semantic Tones (Callouts, Code Annotations, Walkthrough Comments) */
@@ -93,75 +128,88 @@ code {
 .tone-warn { --tone: var(--tone-warn); }
 .tone-danger { --tone: var(--tone-danger); }
 
-/* Badges & Tags */
+/* Editorial Kickers, Badges & Index Tags */
+.kicker {
+  font-family: var(--font-sans);
+  font-size: 0.69rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+
+.kicker-accent {
+  color: var(--editorial-red);
+}
+
 .badge {
   display: inline-flex;
   align-items: center;
-  font-size: 0.72rem;
-  font-weight: 600;
-  padding: 0.18rem 0.55rem;
-  border-radius: 999px;
+  font-family: var(--font-sans);
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 0.14rem 0.45rem;
+  border-radius: 2px;
   white-space: nowrap;
-  letter-spacing: 0.01em;
+  border: 1px solid transparent;
 }
 
 .badge-user,
 .badge-walkthrough {
   background: var(--user-badge-bg);
   color: var(--user-badge-fg);
+  border-color: color-mix(in srgb, var(--user-badge-fg) 22%, transparent);
 }
 
 .badge-agent,
 .badge-one-off {
   background: var(--agent-badge-bg);
   color: var(--agent-badge-fg);
+  border-color: color-mix(in srgb, var(--agent-badge-fg) 22%, transparent);
 }
 
 .badge-daily {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.header-badges {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.45rem;
-  margin-top: 0.6rem;
+  background: var(--editorial-red-soft);
+  color: var(--editorial-red);
+  border-color: color-mix(in srgb, var(--editorial-red) 25%, transparent);
 }
 
 .tag-list {
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem;
-  margin-top: 0.35rem;
+  margin-top: 0.45rem;
 }
 
 .tag-pill {
   display: inline-flex;
   align-items: center;
-  font-size: 0.72rem;
-  font-weight: 500;
-  padding: 0.14rem 0.5rem;
-  border-radius: 999px;
+  font-family: var(--font-sans);
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 0.16rem 0.48rem;
+  border-radius: 2px;
   border: 1px solid var(--border);
-  background: var(--surface-alt);
+  background: transparent;
   color: var(--muted);
 }
 
 .tag-btn {
   cursor: pointer;
-  font-family: inherit;
   transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
 }
 
 .tag-btn:hover {
-  border-color: var(--accent);
+  border-color: var(--rule-heavy);
   color: var(--text);
 }
 
 .tag-pill.is-active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #ffffff;
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
 }

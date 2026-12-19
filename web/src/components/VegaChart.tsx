@@ -16,9 +16,11 @@ function buildThemedSpec(
   theme: ThemeMode
 ): VisualizationSpec {
   const isDark = theme === "dark";
-  const textColor = isDark ? "#e2e8f0" : "#1e293b";
-  const mutedColor = isDark ? "#94a3b8" : "#64748b";
-  const gridColor = isDark ? "#1e293b" : "#e2e8f0";
+  const textColor = isDark ? "#f0ede6" : "#121212";
+  const mutedColor = isDark ? "#a09c94" : "#5a5a5a";
+  const gridColor = isDark ? "#2e2d2a" : "#e2ddd4";
+  const sansFont = '"Libre Franklin", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  const serifFont = '"Playfair Display", Georgia, serif';
 
   const specCopy: Record<string, unknown> = { ...raw };
   if (!("width" in specCopy) && !("hconcat" in specCopy) && !("concat" in specCopy) && !("facet" in specCopy)) {
@@ -40,14 +42,19 @@ function buildThemedSpec(
       labelColor: mutedColor,
       titleColor: textColor,
       gridColor,
-      domainColor: gridColor,
+      domainColor: mutedColor,
       tickColor: gridColor,
-      labelFont: "-apple-system, BlinkMacSystemFont, Segoe UI, Inter, sans-serif",
-      titleFont: "-apple-system, BlinkMacSystemFont, Segoe UI, Inter, sans-serif",
+      labelFont: sansFont,
+      titleFont: sansFont,
     },
-    legend: { labelColor: textColor, titleColor: textColor },
-    title: { color: textColor },
-    header: { labelColor: textColor, titleColor: textColor },
+    legend: {
+      labelColor: textColor,
+      titleColor: textColor,
+      labelFont: sansFont,
+      titleFont: sansFont,
+    },
+    title: { color: textColor, font: serifFont },
+    header: { labelColor: textColor, titleColor: textColor, labelFont: sansFont, titleFont: sansFont },
     ...userConfig,
   };
 

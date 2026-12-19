@@ -12,9 +12,39 @@ export function renderMermaidSvg(source: string, theme: ThemeMode): Promise<stri
   const job = renderQueue.then(async () => {
     const mermaid = (await import("mermaid")).default;
     if (activeTheme !== theme) {
+      const isDark = theme === "dark";
       mermaid.initialize({
         startOnLoad: false,
-        theme: theme === "dark" ? "dark" : "neutral",
+        theme: "base",
+        themeVariables: isDark
+          ? {
+              darkMode: true,
+              background: "#1a1a1a",
+              primaryColor: "#252420",
+              primaryTextColor: "#f0ede6",
+              primaryBorderColor: "#6ca0c8",
+              lineColor: "#8e8a82",
+              secondaryColor: "#20201d",
+              tertiaryColor: "#171715",
+              noteBkgColor: "#26231d",
+              noteTextColor: "#f0ede6",
+              noteBorderColor: "#5a564e",
+              fontFamily: '"Libre Franklin", -apple-system, BlinkMacSystemFont, sans-serif',
+            }
+          : {
+              darkMode: false,
+              background: "#ffffff",
+              primaryColor: "#f4f1ea",
+              primaryTextColor: "#121212",
+              primaryBorderColor: "#326891",
+              lineColor: "#5a5a5a",
+              secondaryColor: "#faf8f4",
+              tertiaryColor: "#f0ece3",
+              noteBkgColor: "#faf6ec",
+              noteTextColor: "#121212",
+              noteBorderColor: "#c9c3b6",
+              fontFamily: '"Libre Franklin", -apple-system, BlinkMacSystemFont, sans-serif',
+            },
         securityLevel: "strict",
         flowchart: { htmlLabels: true, curve: "basis" },
         sequence: { useMaxWidth: true, showSequenceNumbers: true },

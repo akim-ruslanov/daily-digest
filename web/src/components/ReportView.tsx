@@ -7,7 +7,7 @@ import { InlineText } from "./InlineText";
 import { LegacyJsonReport } from "./LegacyJsonReport";
 import { MarkdownRenderer } from "./MarkdownRenderer";
 import { MarketTable } from "./MarketTable";
-import { CapabilityPills, CategoryBadge, TagList } from "./ReportMeta";
+import { CapabilityPills, CategoryBadge, formatEditorialDate, TagList } from "./ReportMeta";
 
 export function ReportView({ stem, theme }: { stem: string; theme: ThemeMode }) {
   const [report, setReport] = useState<ReportDetail | null>(null);
@@ -48,7 +48,7 @@ export function ReportView({ stem, theme }: { stem: string; theme: ThemeMode }) 
   if (loading) {
     return (
       <div className="summary-box">
-        <p className="meta">Loading report&hellip;</p>
+        <p className="meta">Typesetting dispatch&hellip;</p>
       </div>
     );
   }
@@ -56,41 +56,49 @@ export function ReportView({ stem, theme }: { stem: string; theme: ThemeMode }) 
   if (error || !report) {
     return (
       <div className="summary-box">
-        <h2>Unable to load report</h2>
+        <h2>Unable to Load Dispatch</h2>
         <p className="meta">{error ?? "Report not found."}</p>
         <p>
-          <Link to="/">&larr; Back to overview</Link>
+          <Link to="/">&larr; Return to Front Page</Link>
         </p>
       </div>
     );
   }
 
   const backTarget = report.kind === "daily" ? "/daily" : "/one-offs";
-  const backLabel = report.kind === "daily" ? "Daily Reports" : "One-Off Reports";
+  const backLabel = report.kind === "daily" ? "Daily Briefings" : "Deep Dives";
 
   return (
-    <div className="report-detail">
+    <article className="report-detail">
       <div className="report-subnav">
         <Link className="back-link" to={backTarget}>
-          <ArrowLeft size={15} />
+          <ArrowLeft size={14} />
           <span>Back to {backLabel}</span>
         </Link>
         <CapabilityPills report={report} format={report.format} />
       </div>
 
-      <section className="report-hero">
-        <h1>{report.title}</h1>
-        <div className="meta">
-          {report.date} &middot; Generated {report.generated_at}
-        </div>
-        <div className="header-badges">
+      <header className="report-hero">
+        <div className="report-kicker-wrap">
           <CategoryBadge report={report} />
+        </div>
+        <h1>{report.title}</h1>
+        {report.summary && <p className="report-standfirst">{report.summary}</p>}
+        <div className="report-byline">
+          <div className="report-dateline">
+            <time dateTime={report.date}>{formatEditorialDate(report.date)}</time>
+            <span className="dateline-sep" aria-hidden="true">
+              &middot;
+            </span>
+            <span>Updated {report.generated_at}</span>
+          </div>
           <TagList tags={report.tags} />
         </div>
-      </section>
+      </header>
 
       {report.executive_summary.length > 0 && (
-        <section className="summary-box">
+        <section className="summary-box editorial-briefing" aria-label="Executive Summary">
+          <div className="briefing-kicker">Key Takeaways</div>
           <h2>Executive Summary</h2>
           <ul>
             {report.executive_summary.map((point, idx) => (
@@ -111,8 +119,8 @@ export function ReportView({ stem, theme }: { stem: string; theme: ThemeMode }) 
       )}
 
       {report.notes.length > 0 && (
-        <section className="topic-section">
-          <h2>Source Status &amp; Notes</h2>
+        <section className="topic-section endnotes-section">
+          <h2>Sources &amp; Editorial Notes</h2>
           <ul className="notes-list">
             {report.notes.map((note, idx) => (
               <li key={idx}>
@@ -122,6 +130,6 @@ export function ReportView({ stem, theme }: { stem: string; theme: ThemeMode }) 
           </ul>
         </section>
       )}
-    </div>
+    </article>
   );
 }
