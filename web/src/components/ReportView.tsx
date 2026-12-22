@@ -5,7 +5,7 @@ import { Link } from "../lib/router";
 import type { ReportDetail } from "../types";
 import { InlineText } from "./InlineText";
 import { LegacyJsonReport } from "./LegacyJsonReport";
-import { MarkdownRenderer } from "./MarkdownRenderer";
+import { extractMarkdownSections, MarkdownRenderer } from "./MarkdownRenderer";
 import { MarketTable } from "./MarketTable";
 import { CapabilityPills, CategoryBadge, formatEditorialDate, TagList } from "./ReportMeta";
 
@@ -67,6 +67,13 @@ export function ReportView({ stem, theme }: { stem: string; theme: ThemeMode }) 
 
   const backTarget = report.kind === "daily" ? "/daily" : "/one-offs";
   const backLabel = report.kind === "daily" ? "Daily Briefings" : "Deep Dives";
+  const sectionLinks =
+    report.format === "markdown"
+      ? [
+          ...(report.markets.length > 0 ? [{ id: "market-movements", title: "Markets" }] : []),
+          ...extractMarkdownSections(report.markdown),
+        ]
+      : [];
 
   return (
     <article className="report-detail">
@@ -91,9 +98,29 @@ export function ReportView({ stem, theme }: { stem: string; theme: ThemeMode }) 
               &middot;
             </span>
             <span>Updated {report.generated_at}</span>
+            {report.generated_by && (
+              <>
+                <span className="dateline-sep" aria-hidden="true">
+                  &middot;
+                </span>
+                <span>via {report.generated_by}</span>
+              </>
+            )}
           </div>
           <TagList tags={report.tags} />
         </div>
+        {sectionLinks.length >= 2 && (
+          <nav className="section-jump-bar" aria-label="Briefing sections">
+            <span className="jump-label">Sections</span>
+            <div className="jump-links">
+              {sectionLinks.map((sec) => (
+                <a key={sec.id} className="jump-link" href={`#${sec.id}`}>
+                  {sec.title}
+                </a>
+              ))}
+            </div>
+          </nav>
+        )}
       </header>
 
       {report.executive_summary.length > 0 && (
@@ -110,7 +137,9 @@ export function ReportView({ stem, theme }: { stem: string; theme: ThemeMode }) 
         </section>
       )}
 
-      {report.markets.length > 0 && <MarketTable markets={report.markets} />}
+      {report.markets.length > 0 && (
+        <MarketTable markets={report.markets} status={report.market_status} />
+      )}
 
       {report.format === "markdown" ? (
         <MarkdownRenderer markdown={report.markdown} theme={theme} />

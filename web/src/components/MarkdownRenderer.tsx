@@ -20,13 +20,60 @@ const ALERT_CONFIG: Record<AlertType, { label: string; tone: string; Icon: typeo
 
 const CHART_LANGS = new Set(["vega-lite", "vegalite", "vega", "chart"]);
 
-function slugify(text: string): string {
+export function slugify(text: string): string {
   return text
     .toLowerCase()
     .replace(/[^a-z0-9\s-]/g, "")
     .trim()
     .replace(/\s+/g, "-")
     .slice(0, 64);
+}
+
+export interface MarkdownSectionLink {
+  id: string;
+  title: string;
+}
+
+/** Extract top-level `##` headings from Markdown while ignoring fenced code blocks. */
+export function extractMarkdownSections(markdown: string): MarkdownSectionLink[] {
+  const sections: MarkdownSectionLink[] = [];
+  let fenceChar = "";
+  let fenceLen = 0;
+
+  for (const line of markdown.split(/\r?\n/)) {
+    if (fenceChar) {
+      const trimmed = line.trim();
+      if (
+        trimmed.length >= fenceLen &&
+        trimmed[0] === fenceChar &&
+        [...trimmed].every((ch) => ch === fenceChar)
+      ) {
+        fenceChar = "";
+        fenceLen = 0;
+      }
+      continue;
+    }
+
+    const fenceOpen = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (fenceOpen) {
+      fenceChar = fenceOpen[1][0];
+      fenceLen = fenceOpen[1].length;
+      continue;
+    }
+
+    const h2 = /^##\s+(.+?)\s*$/.exec(line.trim());
+    if (h2) {
+      const title = h2[1]
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+        .replace(/[`*_]/g, "")
+        .trim();
+      const id = slugify(title);
+      if (title && id) {
+        sections.push({ id, title });
+      }
+    }
+  }
+  return sections;
 }
 
 function extractText(node: React.ReactNode): string {
@@ -92,6 +139,13 @@ export function MarkdownRenderer({ markdown, theme }: { markdown: string; theme:
             const isBlock = Boolean(langMatch) || rawCode.includes("\n");
 
             if (!isBlock) {
+              const label = rawCode.trim();
+              if (label === "User Source") {
+                return <span className="badge badge-user provenance-pill">User Source</span>;
+              }
+              if (label === "Agent Discovered") {
+                return <span className="badge badge-agent provenance-pill">Agent Discovered</span>;
+              }
               return <code className="inline-code">{children}</code>;
             }
 

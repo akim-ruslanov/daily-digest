@@ -722,6 +722,77 @@ header.masthead {
   margin-top: 0;
 }
 
+.section-jump-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem 0.75rem;
+  margin-top: 1.15rem;
+  padding: 0.55rem 0.75rem;
+  border-top: 1px solid var(--border-light);
+  border-bottom: 1px solid var(--border-light);
+  font-family: var(--font-sans);
+}
+
+.jump-label {
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+
+.jump-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.35rem 0.8rem;
+}
+
+.jump-link {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.jump-link:hover {
+  color: var(--accent);
+}
+
+.market-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  border-top: 2px solid var(--rule-heavy);
+  border-bottom: 1px solid var(--border);
+  padding: 0.65rem 0 0.5rem;
+  margin-bottom: 1.15rem;
+}
+
+.market-header-row h2 {
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text);
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.market-status {
+  font-family: var(--font-sans);
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
 /* Editorial "What to Know" Executive Summary Box */
 .summary-box {
   max-width: 720px;

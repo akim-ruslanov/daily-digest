@@ -19,10 +19,12 @@ daily-report/
 ├── scripts/
 │   ├── common.py                       # Shared config loader, timezone/date, atomic IO helpers
 │   ├── reports_store.py                # Unified .md + legacy .json parser, validator, & mtime cache
-│   ├── fetch_sources.py                # Concurrent stdlib stocks, RSS/RDF/Atom, URL & local snapshotter
-│   ├── build_site.py                   # Strict CLI validator for all reports in data/reports/
-│   ├── serve.py                        # Stdlib SPA + live /api/reports & /health HTTP server (port 8790)
-│   └── run_report.sh                   # Canonical headless agy runner (TZ-aware, flock, auto-pull, logging)
+│   ├── fetch_sources.py                # Stage 1: Concurrent stdlib stocks (Yahoo+Stooq), RSS/Atom, URL & local snapshotter
+│   ├── llm_backends.py                 # Swappable synthesis backends (agy_cli, gemini_api, openai_compat)
+│   ├── generate_brief.py               # Stage 2: Snapshot JSON -> Markdown briefing generator (agent-agnostic)
+│   ├── build_site.py                   # Stage 3: Strict CLI validator (directory or staged --file)
+│   ├── serve.py                        # Stage 4: Stdlib SPA + live /api/reports & /health HTTP server (port 8790)
+│   └── run_report.sh                   # Thin pipeline glue: flock -> fetch -> generate -> validate -> atomic publish
 ├── Dockerfile                          # Multi-stage Node builder -> minimal Python 3.13 runtime
 ├── docker-compose.yml                  # Local Docker Compose setup (port 8790, ./data:/data:ro)
 ├── .github/workflows/deploy.yml        # CI tests + Docker smoke test + Coolify deploy
@@ -53,13 +55,20 @@ npm --prefix web run build
 Edit `config/sources.json` to set `report`, `user_sources` (`topics`, `stocks`, `feeds`, `urls`, `local_paths`), and `agent_discovery`.
 
 ### 3. Generate & Validate Reports
-Generate interactively inside `agy` (`Generate today's daily report`) or headless:
+Generate interactively inside `agy` (`Generate today's daily report`) or via the decoupled 3-stage pipeline:
 ```bash
+# Default (local agy CLI)
 ./scripts/run_report.sh
+
+# Or swap to a direct API key backend (no agy required)
+DAILY_REPORT_BACKEND=gemini_api GEMINI_API_KEY=... ./scripts/run_report.sh
+DAILY_REPORT_BACKEND=openai_compat OPENAI_API_KEY=... ./scripts/run_report.sh
 ```
-Validate all reports in `data/reports/`:
+Each stage can also run independently on plain files:
 ```bash
-python3 scripts/build_site.py
+python3 scripts/fetch_sources.py --out data/snapshots/2026-12-21.json
+python3 scripts/generate_brief.py --snapshot data/snapshots/2026-12-21.json --out data/reports/.2026-12-21.md.tmp --backend agy_cli
+python3 scripts/build_site.py --file data/reports/.2026-12-21.md.tmp --expected-date 2026-12-21
 ```
 
 ### 4. Host Locally (or Deploy via Coolify)

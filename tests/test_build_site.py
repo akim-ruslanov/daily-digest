@@ -236,6 +236,32 @@ class TestReportStoreAndValidation(unittest.TestCase):
         self.assertTrue(parsed.has_code_blocks)
         self.assertEqual(parsed.covered_items, [{"title": "Real Story", "url": "https://real.example.com/story"}])
 
+    def test_validate_single_staged_file_and_reject_malformed_vega_lite(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cfg = root / "sources.json"
+            _write_config(cfg)
+
+            good_tmp = root / ".2026-12-21.md.tmp"
+            good_tmp.write_text(
+                "---\ndate: 2026-12-21\nkind: daily\nmarket_status: \"Prior Close\"\n"
+                "generated_by: \"gemini_api (gemini-2.5-pro)\"\nsummary: \"Good brief.\"\n---\n\n"
+                "```vega-lite\n{\"mark\": \"bar\", \"data\": {\"values\": []}}\n```\n",
+                encoding="utf-8",
+            )
+            validated = build_site.validate_single_report(good_tmp, config_path=cfg, expected_date="2026-12-21")
+            self.assertEqual(validated.market_status, "Prior Close")
+            self.assertEqual(validated.generated_by, "gemini_api (gemini-2.5-pro)")
+
+            bad_tmp = root / ".2026-12-21.md.tmp"
+            bad_tmp.write_text(
+                "---\ndate: 2026-12-21\nkind: daily\nsummary: \"Bad chart.\"\n---\n\n"
+                "```vega-lite\n{not valid json}\n```\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "invalid JSON in ```vega-lite```"):
+                build_site.validate_single_report(bad_tmp, config_path=cfg, expected_date="2026-12-21")
+
 
 if __name__ == "__main__":
     unittest.main()

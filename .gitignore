@@ -6,6 +6,8 @@ __pycache__/
 docs/
 data/reports/*.json
 data/reports/*.md
+data/reports/.*.tmp
+data/snapshots/
 site/
 web/node_modules/
 *.tsbuildinfo

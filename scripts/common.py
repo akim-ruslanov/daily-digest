@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = Path(os.environ.get("DAILY_REPORT_CONFIG", str(ROOT / "config" / "sources.json"))).expanduser()
 DATA_DIR = Path(os.environ.get("DAILY_REPORT_DATA_DIR", str(ROOT / "data"))).expanduser()
 REPORT_DATA_DIR = DATA_DIR / "reports"
+SNAPSHOT_DIR = DATA_DIR / "snapshots"
 SITE_DIR = Path(os.environ.get("DAILY_REPORT_SITE_DIR", str(ROOT / "site"))).expanduser()
 SITE_REPORTS_DIR = SITE_DIR / "reports"
 DEFAULT_PORT = 8790
@@ -37,6 +38,7 @@ class ReportSettings:
     timezone: str = "UTC"
     max_items_per_section: int = 6
     lookback_hours: int = 36
+    dedup_days: int = 7
 
     @property
     def tzinfo(self) -> ZoneInfo:
@@ -54,6 +56,7 @@ class FeedConfig:
     name: str
     url: str
     category: str = "General"
+    enabled: bool = True
 
 
 @dataclass(frozen=True)
@@ -61,12 +64,14 @@ class UrlConfig:
     name: str
     url: str
     category: str = "General"
+    enabled: bool = True
 
 
 @dataclass(frozen=True)
 class LocalPathConfig:
     name: str
     path: str
+    enabled: bool = True
 
 
 @dataclass(frozen=True)
@@ -74,6 +79,8 @@ class StockConfig:
     symbol: str
     name: str
     exchange: str = ""
+    stooq_symbol: str = ""
+    enabled: bool = True
 
 
 @dataclass(frozen=True)
@@ -103,17 +110,18 @@ def _require_str(mapping: dict[str, Any], key: str, context: str) -> str:
     return value.strip()
 
 
-def _parse_url_entry(raw: Any, context: str) -> tuple[str, str, str]:
+def _parse_url_entry(raw: Any, context: str) -> tuple[str, str, str, bool]:
     if isinstance(raw, str):
         url = raw.strip()
         if not url:
             raise ValueError(f"{context}: URL string cannot be empty")
-        return url, url, "General"
+        return url, url, "General", True
     if isinstance(raw, dict):
         url = _require_str(raw, "url", context)
         name = str(raw.get("name") or url).strip()
         category = str(raw.get("category") or "General").strip()
-        return name, url, category
+        enabled = bool(raw.get("enabled", True))
+        return name, url, category, enabled
     raise ValueError(f"{context}: expected string or object, got {type(raw).__name__}")
 
 
@@ -126,7 +134,7 @@ def _parse_local_path_entry(raw: Any, context: str) -> LocalPathConfig:
     if isinstance(raw, dict):
         path_str = _require_str(raw, "path", context)
         name = str(raw.get("name") or path_str).strip()
-        return LocalPathConfig(name=name, path=path_str)
+        return LocalPathConfig(name=name, path=path_str, enabled=bool(raw.get("enabled", True)))
     raise ValueError(f"{context}: expected string or object, got {type(raw).__name__}")
 
 
@@ -140,7 +148,14 @@ def _parse_stock_entry(raw: Any, context: str) -> StockConfig:
         symbol = _require_str(raw, "symbol", context).upper()
         name = str(raw.get("name") or symbol).strip()
         exchange = str(raw.get("exchange") or "").strip()
-        return StockConfig(symbol=symbol, name=name, exchange=exchange)
+        stooq_symbol = str(raw.get("stooq_symbol") or raw.get("stooq") or "").strip().lower()
+        return StockConfig(
+            symbol=symbol,
+            name=name,
+            exchange=exchange,
+            stooq_symbol=stooq_symbol,
+            enabled=bool(raw.get("enabled", True)),
+        )
     raise ValueError(f"{context}: expected string or object, got {type(raw).__name__}")
 
 
@@ -158,6 +173,7 @@ def load_config(path: Path = CONFIG_PATH) -> AppConfig:
         timezone=str(report_raw.get("timezone") or "UTC").strip(),
         max_items_per_section=max(1, int(report_raw.get("max_items_per_section", 6))),
         lookback_hours=max(1, int(report_raw.get("lookback_hours", 36))),
+        dedup_days=max(1, int(report_raw.get("dedup_days", 7))),
     )
     # Validate timezone eagerly at config load time.
     _ = report.tzinfo

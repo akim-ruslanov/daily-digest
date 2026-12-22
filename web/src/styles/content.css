@@ -144,6 +144,11 @@
   margin-bottom: 0.6rem;
 }
 
+.markdown-body h3 .provenance-pill {
+  vertical-align: middle;
+  margin-left: 0.35rem;
+}
+
 .markdown-body h4 {
   font-family: var(--font-sans);
   font-size: 0.86rem;

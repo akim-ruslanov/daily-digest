@@ -7,7 +7,9 @@ Zero external dependencies (Python 3 stdlib only).
 from __future__ import annotations
 
 import argparse
+import csv
 import email.utils
+import io
 import json
 import subprocess
 import sys
@@ -29,18 +31,25 @@ from common import (
     LocalPathConfig,
     StockConfig,
     UrlConfig,
+    atomic_write_text,
     extract_html_text,
     html_to_text,
     is_http_url,
     load_config,
     now_in_tz,
-    parse_report_stem,
 )
 
 USER_AGENT = "daily-report-agent/2.0 (+local)"
 MARKET_USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 YAHOO_CHART_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=5d&interval=1d"
 YAHOO_QUOTE_URL = "https://finance.yahoo.com/quote/{symbol}/"
+STOOQ_CSV_URL = "https://stooq.com/q/d/l/?s={symbol}&d1={start_date}&i=d"
+_STOOQ_INDEX_MAP: dict[str, str] = {
+    "^GSPTSE": "^tsx",
+    "^GSPC": "^spx",
+    "^DJI": "^dji",
+    "^IXIC": "^ndq",
+}
 MAX_FEED_BYTES = 2 * 1024 * 1024
 MAX_URL_BYTES = 512 * 1024
 MAX_MARKET_BYTES = 256 * 1024
@@ -111,6 +120,7 @@ class StockQuote:
     five_day_change_pct: float | None = None
     market_time: str = ""
     url: str = ""
+    source: str = ""
     error: str | None = None
 
 
@@ -397,6 +407,24 @@ def load_prior_report_context(data_dir: Path) -> dict[str, Any] | None:
     return latest_daily_context(data_dir)
 
 
+def load_recent_covered_items(data_dir: Path, *, limit: int = 7) -> list[dict[str, Any]]:
+    from reports_store import recent_daily_contexts
+
+    merged: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    for ctx in recent_daily_contexts(data_dir, limit=limit):
+        date = str(ctx.get("date") or "")
+        for item in ctx.get("covered_items") or []:
+            title = str(item.get("title") or "").strip()
+            url = str(item.get("url") or "").strip()
+            key = (url.lower(), title.lower())
+            if not (title or url) or key in seen:
+                continue
+            seen.add(key)
+            merged.append({"date": date, "title": title, "url": url or None})
+    return merged
+
+
 def _as_float(value: Any) -> float | None:
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         return float(value)
@@ -470,13 +498,105 @@ def parse_yahoo_chart(raw: bytes, stock: StockConfig) -> StockQuote:
         five_day_change_pct=five_day_change_pct,
         market_time=market_time,
         url=quote_url,
+        source="yahoo",
     )
+
+
+def _infer_stooq_symbol(stock: StockConfig) -> str:
+    if stock.stooq_symbol:
+        return stock.stooq_symbol.lower()
+    sym = stock.symbol.strip().upper()
+    if sym in _STOOQ_INDEX_MAP:
+        return _STOOQ_INDEX_MAP[sym]
+    if sym.startswith("^"):
+        return sym.lower()
+    if "." in sym:
+        return sym.lower()
+    return f"{sym.lower()}.us"
+
+
+def _infer_currency(stock: StockConfig) -> str:
+    ex = stock.exchange.upper()
+    sym = stock.symbol.upper()
+    if "TSX" in ex or sym.endswith(".TO") or sym == "^GSPTSE":
+        return "CAD"
+    if any(tok in ex for tok in ("NASDAQ", "NYSE", "AMEX", "US")) or "." not in sym:
+        return "USD"
+    return ""
+
+
+def parse_stooq_csv(raw: bytes, stock: StockConfig) -> StockQuote:
+    quote_url = YAHOO_QUOTE_URL.format(symbol=quote(stock.symbol, safe=""))
+    text = raw.decode("utf-8", errors="replace").strip()
+    if not text or "No data" in text:
+        raise ValueError(f"No Stooq CSV data returned for {stock.symbol}")
+
+    rows: list[tuple[str, float]] = []
+    reader = csv.DictReader(io.StringIO(text))
+    for row in reader:
+        date_val = (row.get("Date") or "").strip()
+        close_raw = (row.get("Close") or "").strip()
+        if not date_val or not close_raw:
+            continue
+        try:
+            rows.append((date_val, float(close_raw)))
+        except ValueError:
+            continue
+
+    if not rows:
+        raise ValueError(f"Empty Stooq CSV series for {stock.symbol}")
+
+    rows.sort(key=lambda pair: pair[0])
+    last_date, price = rows[-1]
+    previous_close = rows[-2][1] if len(rows) >= 2 else None
+    five_day_base = rows[-6][1] if len(rows) >= 6 else rows[0][1]
+
+    change: float | None = None
+    change_pct: float | None = None
+    if previous_close is not None and previous_close != 0:
+        change = round(price - previous_close, 4)
+        change_pct = round((price - previous_close) / previous_close * 100.0, 2)
+
+    five_day_change_pct: float | None = None
+    if five_day_base != 0 and len(rows) >= 2:
+        five_day_change_pct = round((price - five_day_base) / five_day_base * 100.0, 2)
+
+    return StockQuote(
+        symbol=stock.symbol,
+        name=stock.name,
+        exchange=stock.exchange,
+        currency=_infer_currency(stock),
+        price=round(price, 4),
+        previous_close=round(previous_close, 4) if previous_close is not None else None,
+        change=change,
+        change_pct=change_pct,
+        five_day_change_pct=five_day_change_pct,
+        market_time=last_date,
+        url=quote_url,
+        source="stooq",
+    )
+
+
+def fetch_stock_stooq(stock: StockConfig, *, timeout: int = 15) -> StockQuote:
+    stooq_sym = quote(_infer_stooq_symbol(stock), safe="")
+    start_date = (datetime.now(timezone.utc) - timedelta(days=21)).strftime("%Y%m%d")
+    url = STOOQ_CSV_URL.format(symbol=stooq_sym, start_date=start_date)
+    raw, truncated = _http_get(
+        url,
+        timeout=timeout,
+        max_bytes=MAX_MARKET_BYTES,
+        user_agent=USER_AGENT,
+    )
+    if truncated:
+        raise ValueError(f"Stooq response exceeded {MAX_MARKET_BYTES} bytes")
+    return parse_stooq_csv(raw, stock)
 
 
 def fetch_stock(stock: StockConfig, *, timeout: int = 15) -> StockQuote:
     encoded = quote(stock.symbol, safe="")
     url = YAHOO_CHART_URL.format(symbol=encoded)
     quote_url = YAHOO_QUOTE_URL.format(symbol=encoded)
+    yahoo_err: str | None = None
     try:
         raw, truncated = _http_get(
             url,
@@ -488,23 +608,32 @@ def fetch_stock(stock: StockConfig, *, timeout: int = 15) -> StockQuote:
             raise ValueError(f"Market response exceeded {MAX_MARKET_BYTES} bytes")
         return parse_yahoo_chart(raw, stock)
     except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError, ValueError) as exc:
+        yahoo_err = str(exc)
+
+    try:
+        return fetch_stock_stooq(stock, timeout=timeout)
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as stooq_exc:
         return StockQuote(
             symbol=stock.symbol,
             name=stock.name,
             exchange=stock.exchange,
             url=quote_url,
-            error=str(exc),
+            error=f"yahoo: {yahoo_err}; stooq: {stooq_exc}",
         )
 
 
 def build_snapshot(cfg: AppConfig, *, data_dir: Path = REPORT_DATA_DIR) -> dict[str, Any]:
     lookback = cfg.report.lookback_hours
+    enabled_feeds = [f for f in cfg.feeds if f.enabled]
+    enabled_urls = [u for u in cfg.urls if u.enabled]
+    enabled_paths = [p for p in cfg.local_paths if p.enabled]
+    enabled_stocks = [s for s in cfg.stocks if s.enabled]
 
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
-        feed_futs = [pool.submit(fetch_feed, f, lookback_hours=lookback) for f in cfg.feeds]
-        url_futs = [pool.submit(fetch_url, u) for u in cfg.urls]
-        path_futs = [pool.submit(inspect_local_path, p, lookback_hours=lookback) for p in cfg.local_paths]
-        stock_futs = [pool.submit(fetch_stock, s) for s in cfg.stocks]
+        feed_futs = [pool.submit(fetch_feed, f, lookback_hours=lookback) for f in enabled_feeds]
+        url_futs = [pool.submit(fetch_url, u) for u in enabled_urls]
+        path_futs = [pool.submit(inspect_local_path, p, lookback_hours=lookback) for p in enabled_paths]
+        stock_futs = [pool.submit(fetch_stock, s) for s in enabled_stocks]
 
         feed_results = [asdict(f.result()) for f in feed_futs]
         url_results = [asdict(f.result()) for f in url_futs]
@@ -523,6 +652,7 @@ def build_snapshot(cfg: AppConfig, *, data_dir: Path = REPORT_DATA_DIR) -> dict[
         "local_paths": path_results,
         "agent_discovery": asdict(cfg.agent_discovery),
         "prior_report": load_prior_report_context(data_dir),
+        "recent_covered_items": load_recent_covered_items(data_dir, limit=cfg.report.dedup_days),
     }
 
 
@@ -530,6 +660,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Fetch configured daily-report sources into JSON.")
     parser.add_argument("--config", type=Path, default=CONFIG_PATH)
     parser.add_argument("--data-dir", type=Path, default=REPORT_DATA_DIR)
+    parser.add_argument("--out", type=Path, default=None, help="Write snapshot JSON atomically to this path")
     args = parser.parse_args()
 
     try:
@@ -539,7 +670,11 @@ def main() -> int:
         return 1
 
     snapshot = build_snapshot(cfg, data_dir=args.data_dir)
-    print(json.dumps(snapshot, indent=2, ensure_ascii=False))
+    rendered = json.dumps(snapshot, indent=2, ensure_ascii=False)
+    if args.out is not None:
+        atomic_write_text(args.out, rendered + "\n")
+    else:
+        print(rendered)
     return 0
 
 

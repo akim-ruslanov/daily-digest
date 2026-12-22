@@ -16,8 +16,8 @@ Follow these steps in order to produce today's daily report.
    ```bash
    python3 scripts/fetch_sources.py
    ```
-   This reads `config/sources.json`, resolves today's date (`today`) in `report.timezone`, concurrently fetches all configured `stocks`, `feeds`, `urls`, and `local_paths` (using `report.lookback_hours`), and includes `prior_report` (the latest daily report's covered titles and URLs) for deduplication.
-2. Review `prior_report.covered_items` so you avoid repeating previously covered stories unless there is a meaningful update.
+   This reads `config/sources.json`, resolves today's date (`today`) in `report.timezone`, concurrently fetches all enabled `stocks` (Yahoo with Stooq CSV fallback), `feeds`, `urls`, and `local_paths` (using `report.lookback_hours`), and includes `prior_report` plus `recent_covered_items` (last `dedup_days` daily reports) for deduplication.
+2. Review `recent_covered_items` (and `prior_report.covered_items`) so you avoid repeating previously covered stories unless there is a meaningful update.
 3. For configured `stocks`, use the returned prices and 1D/5D percentage moves to populate `markets` in frontmatter, and do quick targeted web searches for notable movers or broader market context (e.g., TSX drivers). If a quote fetch failed, check current price/change via web search or note the error in `notes`.
 4. If any configured `urls` failed to fetch or need deeper context (e.g., JS-rendered pages), supplement them via web search.
 
@@ -36,6 +36,7 @@ If `agent_discovery.enabled` is `true`:
    - `tags`: optional list of short lowercase topic tags.
    - `title`: e.g. `"<report.title> — YYYY-MM-DD"`.
    - `generated_at`: human-readable local timestamp in `report.timezone`.
+   - `market_status`: optional short market-session label when `markets` is present (e.g. `"Prior Close"`, `"Weekend · Prior Close"`).
    - `summary`: crisp 1-sentence highlight summary.
    - `executive_summary`: 3–5 high-signal bullet takeaways.
    - `markets`: optional list of tracked stock/index snapshots (`symbol`, `name`, `price`, `currency`, `change_pct`, `five_day_change_pct`, `note`, `url`).

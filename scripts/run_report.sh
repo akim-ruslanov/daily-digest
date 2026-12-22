@@ -3,7 +3,9 @@ set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LOG_DIR="${PROJECT_DIR}/logs"
-mkdir -p "${LOG_DIR}"
+SNAPSHOT_DIR="${PROJECT_DIR}/data/snapshots"
+REPORTS_DIR="${PROJECT_DIR}/data/reports"
+mkdir -p "${LOG_DIR}" "${SNAPSHOT_DIR}" "${REPORTS_DIR}"
 
 cd "${PROJECT_DIR}"
 
@@ -27,37 +29,56 @@ fi
 
 DATE_STR="$(python3 scripts/common.py --today)"
 LOG_FILE="${LOG_DIR}/${DATE_STR}.log"
+SNAPSHOT_FILE="${SNAPSHOT_DIR}/${DATE_STR}.json"
+TMP_REPORT="${REPORTS_DIR}/.${DATE_STR}.md.tmp"
+FINAL_REPORT="${REPORTS_DIR}/${DATE_STR}.md"
+BACKEND="${DAILY_REPORT_BACKEND:-agy_cli}"
+
+cleanup() {
+  rm -f "${TMP_REPORT}"
+}
+trap cleanup EXIT
+
+log() {
+  echo "[$(date -Is)] $*" | tee -a "${LOG_FILE}"
+}
 
 if [[ -n "${SYNC_NOTE}" ]]; then
-  echo "[$(date -Is)] Git sync: ${SYNC_NOTE}" | tee -a "${LOG_FILE}"
+  log "Git sync: ${SYNC_NOTE}"
 fi
 
-PROMPT="Follow the daily-report skill (.agents/skills/daily-report/SKILL.md) to generate today's daily report (${DATE_STR}) from config/sources.json plus newly discovered high-signal resources, save it to data/reports/${DATE_STR}.md, and validate it with python3 scripts/build_site.py."
+# Stage 1: Deterministic source fetch (zero LLM)
+log "Stage 1: Fetching configured sources -> ${SNAPSHOT_FILE}"
+python3 scripts/fetch_sources.py --out "${SNAPSHOT_FILE}" 2>&1 | tee -a "${LOG_FILE}"
 
-ARGS=(
-  -p "${PROMPT}"
-  --print-timeout "${AGY_PRINT_TIMEOUT:-10m}"
-  --output-format text
+# Stage 2: Agent-agnostic brief synthesis (agy_cli | gemini_api | openai_compat)
+GEN_ARGS=(
+  scripts/generate_brief.py
+  --snapshot "${SNAPSHOT_FILE}"
+  --out "${TMP_REPORT}"
+  --backend "${BACKEND}"
 )
 
-if [[ -n "${AGY_MODEL:-}" ]]; then
-  ARGS+=(--model "${AGY_MODEL}")
-fi
+log "Stage 2: Generating briefing via backend=${BACKEND}..."
+python3 "${GEN_ARGS[@]}" 2>&1 | tee -a "${LOG_FILE}"
 
-if [[ -n "${AGY_MODE:-}" ]]; then
-  ARGS+=(--mode "${AGY_MODE}")
-fi
-
-# For unattended cron/systemd runs, set AGY_UNATTENDED=1 once you trust the workflow
-# or configure scoped allowlists in ~/.gemini/antigravity-cli/settings.json.
-if [[ "${AGY_UNATTENDED:-0}" == "1" ]]; then
-  ARGS+=(--dangerously-skip-permissions)
-fi
-
-echo "[$(date -Is)] Starting daily report generation for ${DATE_STR}..." | tee -a "${LOG_FILE}"
+# Stage 3: Strict validation with 1 automatic self-repair pass on schema error
+log "Stage 3: Validating staged briefing..."
 set +e
-agy "${ARGS[@]}" 2>&1 | tee -a "${LOG_FILE}"
-STATUS="${PIPESTATUS[0]}"
+VAL_OUTPUT="$(python3 scripts/build_site.py --file "${TMP_REPORT}" --expected-date "${DATE_STR}" 2>&1)"
+VAL_STATUS=$?
 set -e
-echo "[$(date -Is)] Finished daily report generation (exit=${STATUS})." | tee -a "${LOG_FILE}"
-exit "${STATUS}"
+echo "${VAL_OUTPUT}" | tee -a "${LOG_FILE}"
+
+if [[ "${VAL_STATUS}" -ne 0 ]]; then
+  log "Validation failed; attempting 1 automatic repair pass..."
+  python3 "${GEN_ARGS[@]}" \
+    --previous-draft "${TMP_REPORT}" \
+    --repair-error "${VAL_OUTPUT}" 2>&1 | tee -a "${LOG_FILE}"
+  python3 scripts/build_site.py --file "${TMP_REPORT}" --expected-date "${DATE_STR}" 2>&1 | tee -a "${LOG_FILE}"
+fi
+
+# Atomic publish so a failed run never overwrites an existing report
+mv -f "${TMP_REPORT}" "${FINAL_REPORT}"
+python3 scripts/build_site.py 2>&1 | tee -a "${LOG_FILE}"
+log "Published ${FINAL_REPORT} successfully."

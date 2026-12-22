@@ -139,6 +139,7 @@ class _MarkdownScan:
     has_diagrams: bool
     has_charts: bool
     covered_items: list[dict[str, Any]]
+    json_fences: list[tuple[str, str]]
 
 
 def _scan_markdown(markdown: str) -> _MarkdownScan:
@@ -149,12 +150,15 @@ def _scan_markdown(markdown: str) -> _MarkdownScan:
     has_charts = False
     covered: list[dict[str, Any]] = []
     seen_links: set[tuple[str, str]] = set()
+    json_fences: list[tuple[str, str]] = []
 
     para_lines: list[str] = []
     first_paragraph = ""
 
     fence_char = ""
     fence_len = 0
+    fence_lang = ""
+    fence_buf: list[str] = []
 
     for line in markdown.splitlines():
         if fence_char:
@@ -165,8 +169,14 @@ def _scan_markdown(markdown: str) -> _MarkdownScan:
                 and set(stripped.strip()) == {fence_char}
                 and len(stripped.strip()) >= fence_len
             ):
+                if fence_lang in _CHART_LANGUAGES or fence_lang == "markets":
+                    json_fences.append((fence_lang, "\n".join(fence_buf).strip()))
                 fence_char = ""
                 fence_len = 0
+                fence_lang = ""
+                fence_buf = []
+            elif fence_lang in _CHART_LANGUAGES or fence_lang == "markets":
+                fence_buf.append(line)
             continue
 
         open_match = _FENCE_OPEN_RE.match(line)
@@ -175,7 +185,8 @@ def _scan_markdown(markdown: str) -> _MarkdownScan:
                 first_paragraph = re.sub(r"\s+", " ", " ".join(para_lines)).strip()
             para_lines = []
             marker, lang = open_match.group(1), open_match.group(2).strip().lower()
-            fence_char, fence_len = marker[0], len(marker)
+            fence_char, fence_len, fence_lang = marker[0], len(marker), lang
+            fence_buf = []
             if lang in _CHART_LANGUAGES:
                 has_charts = True
             elif lang in _DIAGRAM_LANGUAGES:
@@ -235,7 +246,22 @@ def _scan_markdown(markdown: str) -> _MarkdownScan:
         has_diagrams=has_diagrams,
         has_charts=has_charts,
         covered_items=covered,
+        json_fences=json_fences,
     )
+
+
+def _validate_json_fences(fences: list[tuple[str, str]], ctx: str) -> None:
+    for idx, (lang, payload) in enumerate(fences, start=1):
+        if not payload:
+            raise ValueError(f"{ctx}: empty ```{lang}``` block #{idx}")
+        try:
+            parsed = json.loads(payload)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"{ctx}: invalid JSON in ```{lang}``` block #{idx}: {exc}") from exc
+        if lang in _CHART_LANGUAGES and not isinstance(parsed, dict):
+            raise ValueError(f"{ctx}: ```{lang}``` block #{idx} must be a JSON object")
+        if lang == "markets" and not isinstance(parsed, list):
+            raise ValueError(f"{ctx}: ```markets``` block #{idx} must be a JSON list")
 
 
 @dataclass(frozen=True)
@@ -255,6 +281,8 @@ class StoredReport:
     executive_summary: list[str]
     markets: list[dict[str, Any]]
     notes: list[str]
+    market_status: str = ""
+    generated_by: str = ""
     markdown: str | None = None
     sections: list[dict[str, Any]] | None = None
     covered_items: list[dict[str, Any]] | None = None
@@ -287,6 +315,10 @@ class StoredReport:
         payload["executive_summary"] = self.executive_summary
         payload["markets"] = self.markets
         payload["notes"] = self.notes
+        if self.market_status:
+            payload["market_status"] = self.market_status
+        if self.generated_by:
+            payload["generated_by"] = self.generated_by
         if self.format == "markdown":
             payload["markdown"] = self.markdown or ""
         else:
@@ -311,6 +343,7 @@ def parse_markdown_report(
         raise ValueError(f"{ctx}: 'date' ({date}) does not match filename ({expected_date})")
 
     scan = _scan_markdown(body)
+    _validate_json_fences(scan.json_fences, ctx)
     title_val = meta.get("title")
     title = (
         title_val.strip()
@@ -354,6 +387,8 @@ def parse_markdown_report(
         executive_summary=opt_str_list(meta, "executive_summary", ctx),
         markets=parse_markets(meta, ctx),
         notes=opt_str_list(meta, "notes", ctx),
+        market_status=str(meta.get("market_status") or "").strip(),
+        generated_by=str(meta.get("generated_by") or "").strip(),
         markdown=body,
         covered_items=covered_items,
     )
@@ -420,8 +455,8 @@ def load_all_reports(
     return reports
 
 
-def latest_daily_context(data_dir: Path) -> dict[str, Any] | None:
-    """Return deduplication context (`date`, `title`, `covered_items`) from the newest daily report."""
+def recent_daily_contexts(data_dir: Path, *, limit: int = 7) -> list[dict[str, Any]]:
+    """Return deduplication contexts from up to `limit` newest daily reports (newest first)."""
     candidates: list[tuple[str, int, str, dict[str, Any]]] = []
     for stem, path in _discover_report_files(data_dir).items():
         try:
@@ -461,9 +496,15 @@ def latest_daily_context(data_dir: Path) -> dict[str, Any] | None:
         candidates.append((expected_date, mtime, stem, ctx))
 
     if not candidates:
-        return None
+        return []
     candidates.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)
-    return candidates[0][3]
+    return [item[3] for item in candidates[: max(1, limit)]]
+
+
+def latest_daily_context(data_dir: Path) -> dict[str, Any] | None:
+    """Return deduplication context (`date`, `title`, `covered_items`) from the newest daily report."""
+    recent = recent_daily_contexts(data_dir, limit=1)
+    return recent[0] if recent else None
 
 
 def snapshot_fingerprint(config_path: Path, data_dir: Path) -> tuple[tuple[str, int, int], ...]:

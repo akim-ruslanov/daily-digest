@@ -243,6 +243,77 @@ class TestFetchSources(unittest.TestCase):
         self.assertEqual([s["symbol"] for s in snap["stocks"]], ["GOOGL", "XEQT.TO"])
         self.assertEqual(snap["urls"][0]["title"], "Page")
         self.assertIsNone(snap["prior_report"])
+        self.assertEqual(snap["recent_covered_items"], [])
+
+    def test_stooq_csv_fallback_and_disabled_source_filtering(self) -> None:
+        csv_bytes = (
+            b"Date,Open,High,Low,Close,Volume\n"
+            b"2026-12-14,100,101,99,100.0,1000\n"
+            b"2026-12-15,100,102,100,101.0,1000\n"
+            b"2026-12-16,101,103,101,102.0,1000\n"
+            b"2026-12-17,102,104,102,103.0,1000\n"
+            b"2026-12-18,103,105,103,104.0,1000\n"
+            b"2026-12-21,104,106,104,105.0,1000\n"
+        )
+        stock = common.StockConfig(symbol="GOOGL", name="Alphabet", exchange="NASDAQ")
+        quote = fetch_sources.parse_stooq_csv(csv_bytes, stock)
+        self.assertEqual(quote.source, "stooq")
+        self.assertEqual(quote.currency, "USD")
+        self.assertEqual(quote.price, 105.0)
+        self.assertEqual(quote.previous_close, 104.0)
+        self.assertEqual(quote.change_pct, 0.96)
+        self.assertEqual(quote.five_day_change_pct, 5.0)
+
+        with (
+            mock.patch.object(fetch_sources, "_http_get", side_effect=OSError("HTTP 429")),
+            mock.patch.object(fetch_sources, "fetch_stock_stooq", return_value=quote),
+        ):
+            fallback = fetch_sources.fetch_stock(stock)
+        self.assertEqual(fallback.source, "stooq")
+        self.assertIsNone(fallback.error)
+
+        cfg = common.AppConfig(
+            report=common.ReportSettings(title="Test", timezone="UTC", dedup_days=7),
+            topics=[],
+            feeds=[
+                common.FeedConfig(name="Active", url="https://example.com/a", enabled=True),
+                common.FeedConfig(name="Paused", url="https://example.com/b", enabled=False),
+            ],
+            urls=[],
+            local_paths=[],
+            agent_discovery=common.DiscoveryConfig(),
+            stocks=[
+                common.StockConfig(symbol="GOOGL", name="Alphabet", enabled=True),
+                common.StockConfig(symbol="OLD", name="Paused Stock", enabled=False),
+            ],
+        )
+        with (
+            mock.patch.object(
+                fetch_sources,
+                "fetch_feed",
+                side_effect=lambda f, **kw: fetch_sources.FeedResult(name=f.name, url=f.url, category=f.category),
+            ),
+            mock.patch.object(fetch_sources, "fetch_stock", return_value=quote),
+        ):
+            snap = fetch_sources.build_snapshot(cfg, data_dir=Path("/nonexistent-dir"))
+        self.assertEqual([f["name"] for f in snap["feeds"]], ["Active"])
+        self.assertEqual([s["symbol"] for s in snap["stocks"]], ["GOOGL"])
+
+    def test_recent_covered_items_merges_multiple_daily_reports(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            data_dir = Path(td)
+            (data_dir / "2026-12-19.md").write_text(
+                "---\ndate: 2026-12-19\nkind: daily\n---\n\n## AI\n### [Story A](https://example.com/a)\n",
+                encoding="utf-8",
+            )
+            (data_dir / "2026-12-20.md").write_text(
+                "---\ndate: 2026-12-20\nkind: daily\n---\n\n## AI\n"
+                "### [Story A](https://example.com/a)\n### [Story B](https://example.com/b)\n",
+                encoding="utf-8",
+            )
+            items = fetch_sources.load_recent_covered_items(data_dir, limit=7)
+            urls = [item["url"] for item in items]
+            self.assertEqual(urls, ["https://example.com/a", "https://example.com/b"])
 
 
 if __name__ == "__main__":

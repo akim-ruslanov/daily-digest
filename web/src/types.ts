@@ -80,6 +80,8 @@ interface ReportDetailBase extends Omit<ReportSummary, "format"> {
   executive_summary: string[];
   markets: MarketMovement[];
   notes: string[];
+  market_status?: string;
+  generated_by?: string;
 }
 
 export type ReportDetail =

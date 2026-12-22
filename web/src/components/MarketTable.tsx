@@ -42,10 +42,12 @@ export function normalizeMarkets(raw: unknown): MarketMovement[] {
 export function MarketTable({
   markets,
   heading = "Market Movements",
+  status,
   embedded = false,
 }: {
   markets: MarketMovement[];
   heading?: string;
+  status?: string;
   embedded?: boolean;
 }) {
   if (!markets.length) return null;
@@ -103,8 +105,11 @@ export function MarketTable({
   }
 
   return (
-    <section className="topic-section">
-      <h2>{heading}</h2>
+    <section className="topic-section" id="market-movements">
+      <div className="market-header-row">
+        <h2>{heading}</h2>
+        {status && <span className="market-status">{status}</span>}
+      </div>
       {table}
     </section>
   );

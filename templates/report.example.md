@@ -3,11 +3,14 @@ date: 2026-12-19
 kind: daily
 title: "Daily Briefing — 2026-12-19"
 generated_at: "2026-12-19 07:30 MST"
-summary: "One-sentence summary of today's highlights."
+generated_by: "agy_cli"
+market_status: "Prior Close"
+summary: "One-sentence standfirst summarizing today's top signal across markets, engineering, and infrastructure."
 tags: ["markets", "ai", "infrastructure"]
 executive_summary:
-  - "Key takeaway 1 with `inline code` and **bold emphasis**."
-  - "Key takeaway 2 highlighting major movement or release."
+  - "**Markets:** GOOGL (+1.35%) led tracked equities higher while XEQT.TO gained +0.42%."
+  - "**Infrastructure:** Critical OpenSSL update shipped for Debian 13 (trixie)."
+  - "**AI & Dev Tools:** New sandboxed CLI execution release improves local agent workflows."
 markets:
   - symbol: GOOGL
     name: Alphabet
@@ -17,13 +20,14 @@ markets:
     five_day_change_pct: 2.8
     note: "Cloud AI momentum"
     url: "https://finance.yahoo.com/quote/GOOGL/"
-notes: []
+notes:
+  - "Coverage: 4/4 user sources fetched cleanly; 2 agent-discovered items included."
 ---
 
-## Market Context
+> [!WARNING]
+> Only include a top callout when immediate action is needed (e.g. critical Debian security advisory, earnings/ex-dividend date, or broken user source).
 
-> [!TIP]
-> You can embed any interactive chart directly in Markdown using a `vega-lite` fenced JSON block—no custom chart module required.
+## Market Context
 
 ```vega-lite
 {
@@ -51,11 +55,11 @@ notes: []
 ## Topic Name
 
 ### [Item Title](https://example.com/article) — `User Source`
-*Source: Example Feed · Published 2026-12-19*
+*Example Feed · 2026-12-19*
 
-Concise 2–4 sentence explanation of what happened and why it matters.
+Concise 2–3 sentence explanation of what happened and why it matters to your configured focus.
 
 ### [Discovered Item Title](https://example.org/release) — `Agent Discovered`
-*Source: Official Blog · Published 2026-12-19*
+*Official Blog · 2026-12-19*
 
-Concise 2–4 sentence explanation of what happened and why it matters.
+Concise 2–3 sentence explanation of what happened and why it matters to your configured focus.
