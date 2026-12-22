@@ -3,8 +3,8 @@
 
 Supports:
   - GET /health               -> {"ok": true, "reports": <count>}
-  - GET /api/reports          -> live mtime-cached list of .md and .json reports
-  - GET /api/reports/<stem>   -> full report payload (markdown body or legacy JSON)
+  - GET /api/reports          -> live mtime-cached list of .md reports
+  - GET /api/reports/<stem>   -> full Markdown report payload
   - Static SPA assets from site/ with history fallback for deep links
 
 Zero external dependencies (Python 3 stdlib only).
@@ -28,7 +28,7 @@ from urllib.parse import unquote, urlsplit
 from common import CONFIG_PATH, DEFAULT_PORT, REPORT_DATA_DIR, SITE_DIR, now_in_tz, parse_report_stem
 from reports_store import ReportCache
 
-_SPA_FALLBACK_ROUTES = frozenset({"/daily", "/one-offs", "/latest", "/daily.html", "/one-offs.html", "/latest.html"})
+_SPA_FALLBACK_ROUTES = frozenset({"/daily", "/one-offs", "/latest"})
 
 
 class ReportAppHandler(SimpleHTTPRequestHandler):
@@ -94,12 +94,11 @@ class ReportAppHandler(SimpleHTTPRequestHandler):
             send_body=send_body,
         )
 
-    def _serve_report_detail(self, raw_stem: str, *, send_body: bool) -> None:
-        stem = raw_stem[:-5] if raw_stem.endswith(".html") else raw_stem
+    def _serve_report_detail(self, stem: str, *, send_body: bool) -> None:
         try:
             parse_report_stem(stem)
         except ValueError:
-            self._send_json(HTTPStatus.BAD_REQUEST, {"error": f"Invalid report identifier: {raw_stem}"}, send_body=send_body)
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": f"Invalid report identifier: {stem}"}, send_body=send_body)
             return
 
         try:
@@ -117,7 +116,7 @@ class ReportAppHandler(SimpleHTTPRequestHandler):
     def _is_spa_route(self, clean_path: str) -> bool:
         if clean_path in _SPA_FALLBACK_ROUTES:
             return True
-        # Only match single-segment /reports/<stem> (and legacy /reports/<stem>.html)
+        # Only match single-segment /reports/<stem>
         if clean_path.startswith("/reports/") and clean_path.count("/") == 2 and not clean_path.endswith("/"):
             return True
         return False
@@ -198,18 +197,7 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=default_port, help=f"Port to listen on (default: {default_port})")
     parser.add_argument("--dir", type=Path, default=SITE_DIR, help="Built SPA directory to serve")
     parser.add_argument("--config", type=Path, default=CONFIG_PATH, help="Path to sources.json")
-    parser.add_argument("--data-dir", type=Path, default=REPORT_DATA_DIR, help="Report directory (.md and .json)")
-    parser.add_argument(
-        "--watch",
-        action="store_true",
-        help="Accepted for compatibility; /api/reports already serves live updates from --data-dir.",
-    )
-    parser.add_argument(
-        "--watch-interval",
-        type=float,
-        default=10.0,
-        help="Deprecated compatibility flag (live reads are instant).",
-    )
+    parser.add_argument("--data-dir", type=Path, default=REPORT_DATA_DIR, help="Report directory (.md)")
     args = parser.parse_args()
 
     try:

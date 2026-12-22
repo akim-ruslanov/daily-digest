@@ -20,7 +20,7 @@ const ALERT_CONFIG: Record<AlertType, { label: string; tone: string; Icon: typeo
 
 const CHART_LANGS = new Set(["vega-lite", "vegalite", "vega", "chart"]);
 
-export function slugify(text: string): string {
+function slugify(text: string): string {
   return text
     .toLowerCase()
     .replace(/[^a-z0-9\s-]/g, "")
@@ -29,7 +29,7 @@ export function slugify(text: string): string {
     .slice(0, 64);
 }
 
-export interface MarkdownSectionLink {
+interface MarkdownSectionLink {
   id: string;
   title: string;
 }
@@ -157,7 +157,6 @@ export function MarkdownRenderer({ markdown, theme }: { markdown: string; theme:
                 <MermaidBlock
                   source={rawCode}
                   title={meta.title ?? "Diagram"}
-                  kind="mermaid"
                   theme={theme}
                 />
               );

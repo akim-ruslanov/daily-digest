@@ -7,7 +7,6 @@ This repository generates Markdown briefing reports using `agy` and renders them
 1. **Two Report Categories**:
    - **Daily Reports (`kind: daily`)**: Scheduled daily briefings saved to `data/reports/YYYY-MM-DD.md`.
    - **One-Off Reports (`kind: one-off`)**: Ad-hoc code walkthroughs, architecture reviews, and deep dives saved to `data/reports/YYYY-MM-DD-<slug>.md` (lowercase kebab-case slug, optional `tags`). Never save one-off reports to bare `YYYY-MM-DD.md` so scheduled daily runs never overwrite them.
-   - *(Legacy `data/reports/*.json` reports remain fully supported for backwards compatibility.)*
 2. **Sources**: For daily reports, combine user-provided sources from `config/sources.json` (`stocks`, `feeds`, `urls`, `local_paths`, `topics`) with self-discovered recent primary sources matching `topics` and `agent_discovery` rules.
 3. **Attribution & Labeling**:
    - Every news/briefing item MUST link to its `http(s)` source URL (or clearly name the local path/repo) and indicate whether it came from a user-configured source (`User Source`) or self-discovery (`Agent Discovered`).

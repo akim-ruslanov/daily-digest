@@ -19,49 +19,6 @@ def _write_config(path: Path, title: str = "Daily Briefing", tz: str = "America/
     )
 
 
-def _sample_json_report(date: str, summary: str = "Today's highlights & <security> updates.") -> dict:
-    return {
-        "date": date,
-        "summary": summary,
-        "executive_summary": ["Key point with 'quotes' & <tags>."],
-        "markets": [
-            {
-                "symbol": "GOOGL",
-                "name": "Alphabet",
-                "price": 192.45,
-                "currency": "USD",
-                "change_pct": 1.35,
-                "five_day_change_pct": -0.4,
-                "note": "AI cloud momentum",
-                "url": "https://finance.yahoo.com/quote/GOOGL/",
-            }
-        ],
-        "sections": [
-            {
-                "name": "Linux & Self-Hosting",
-                "items": [
-                    {
-                        "title": "DSA-1234 <kernel>",
-                        "url": "https://www.debian.org/security/2026/dsa-1234",
-                        "source_type": "user",
-                        "source_name": "Debian Security Advisories",
-                        "published": date,
-                        "summary": "Kernel security update.",
-                    },
-                    {
-                        "title": "Local notes check",
-                        "url": None,
-                        "source_type": "agent",
-                        "source_name": "/home/mika/notes",
-                        "summary": "Reviewed recent updates.",
-                    },
-                ],
-            }
-        ],
-        "notes": ["Feed X timed out."],
-    }
-
-
 SAMPLE_MD_REPORT = """---
 date: 2026-12-19
 kind: one-off
@@ -70,7 +27,7 @@ generated_at: "2026-12-19 08:00 MST"
 summary: "Unified Markdown report with Vega-Lite charts, Mermaid diagrams, and Shiki code."
 tags: ["Architecture", "charts", "architecture"]
 executive_summary:
-  - "Single Markdown format replaces bespoke JSON schemas."
+  - "Single Markdown format powers all briefings and walkthroughs."
   - "Vega-Lite handles every chart type declaratively."
 markets:
   - symbol: GOOGL
@@ -120,7 +77,6 @@ class TestReportStoreAndValidation(unittest.TestCase):
             self.assertEqual(len(reports), 1)
             r = reports[0]
             self.assertEqual(r.stem, "2026-12-19-rendering-options")
-            self.assertEqual(r.format, "markdown")
             self.assertEqual(r.kind, "one-off")
             self.assertEqual(r.tags, ["architecture", "charts"])
             self.assertTrue(r.has_code_blocks)
@@ -129,9 +85,9 @@ class TestReportStoreAndValidation(unittest.TestCase):
             self.assertEqual(len(r.markets), 1)
             self.assertEqual(r.markets[0]["symbol"], "GOOGL")
             self.assertEqual(r.markets[0]["change_pct"], "+1.35%")
-            self.assertEqual(r.executive_summary[0], "Single Markdown format replaces bespoke JSON schemas.")
+            self.assertEqual(r.executive_summary[0], "Single Markdown format powers all briefings and walkthroughs.")
 
-    def test_loads_both_markdown_and_legacy_json_and_prefers_markdown_on_collision(self) -> None:
+    def test_sorts_markdown_reports_newest_first(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             cfg = root / "sources.json"
@@ -139,23 +95,18 @@ class TestReportStoreAndValidation(unittest.TestCase):
             data_dir.mkdir(parents=True)
             _write_config(cfg)
 
-            (data_dir / "2026-12-05.json").write_text(
-                json.dumps(_sample_json_report("2026-12-05", "Legacy JSON briefing.")),
-                encoding="utf-8",
-            )
-            (data_dir / "2026-12-06.json").write_text(
-                json.dumps(_sample_json_report("2026-12-06", "Old JSON version.")),
+            (data_dir / "2026-12-05.md").write_text(
+                "---\ndate: 2026-12-05\nsummary: \"Earlier briefing.\"\n---\n\n## News\nOld.\n",
                 encoding="utf-8",
             )
             (data_dir / "2026-12-06.md").write_text(
-                "---\ndate: 2026-12-06\nsummary: \"New Markdown version.\"\n---\n\n## Hello\nBody text.\n",
+                "---\ndate: 2026-12-06\nsummary: \"Newer briefing.\"\n---\n\n## News\nNew.\n",
                 encoding="utf-8",
             )
 
             reports = build_site.validate_reports(config_path=cfg, data_dir=data_dir)
-            self.assertEqual([(r.stem, r.format) for r in reports], [("2026-12-06", "markdown"), ("2026-12-05", "json")])
-            self.assertEqual(reports[0].summary, "New Markdown version.")
-            self.assertEqual(reports[1].summary, "Legacy JSON briefing.")
+            self.assertEqual([r.stem for r in reports], ["2026-12-06", "2026-12-05"])
+            self.assertEqual(reports[0].summary, "Newer briefing.")
 
     def test_rejects_mismatched_date_or_invalid_market_url(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -178,28 +129,6 @@ class TestReportStoreAndValidation(unittest.TestCase):
             )
             with self.assertRaisesRegex(ValueError, "http\\(s\\) URL"):
                 build_site.validate_reports(config_path=cfg, data_dir=data_dir)
-
-    def test_promotes_legacy_mermaid_code_blocks_to_diagrams(self) -> None:
-        raw = _sample_json_report("2026-12-12")
-        raw["sections"][0]["items"][0]["code_blocks"] = [
-            {
-                "file": "architecture.mmd",
-                "language": "mermaid",
-                "code": "flowchart LR\n  A --> B",
-                "annotations": [{"line": 1, "label": "Flow", "kind": "tip", "text": "Simple flow"}],
-            }
-        ]
-        parsed = reports_store.parse_json_report(
-            raw,
-            expected_date="2026-12-12",
-            default_title_prefix="Daily Briefing",
-            tz_name="UTC",
-        )
-        item = parsed.sections[0]["items"][0]  # type: ignore[index]
-        self.assertEqual(len(item["code_blocks"]), 0)
-        self.assertEqual(len(item["diagrams"]), 1)
-        self.assertEqual(item["diagrams"][0]["kind"], "mermaid")
-        self.assertTrue(parsed.has_diagrams)
 
     def test_markdown_without_frontmatter_falls_back_to_h1_and_first_paragraph(self) -> None:
         parsed = reports_store.parse_markdown_report(

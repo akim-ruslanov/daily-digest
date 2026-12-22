@@ -1,5 +1,5 @@
 import { BarChart3, Code2, GitBranch } from "lucide-react";
-import type { ReportFormat, ReportKind } from "../types";
+import type { ReportKind } from "../types";
 
 const MONTHS = ["Jan.", "Feb.", "Mar.", "Apr.", "May", "June", "July", "Aug.", "Sept.", "Oct.", "Nov.", "Dec."];
 
@@ -37,17 +37,17 @@ export function CategoryBadge({ report }: { report: ReportFlags }) {
 export function CapabilityPills({
   report,
   compact = false,
-  format,
 }: {
   report: ReportFlags;
   compact?: boolean;
-  format?: ReportFormat;
 }) {
   const items = [
     { active: report.has_charts, label: "Charts", Icon: BarChart3 },
     { active: report.has_diagrams, label: "Diagrams", Icon: GitBranch },
     { active: report.has_code_blocks, label: "Code", Icon: Code2 },
   ].filter((item) => item.active);
+
+  if (!items.length) return null;
 
   return (
     <span className={compact ? "archive-caps" : "report-capabilities"}>
@@ -61,9 +61,6 @@ export function CapabilityPills({
           {!compact && <span>{label}</span>}
         </span>
       ))}
-      {!compact && format && (
-        <span className="cap-pill cap-format">{format === "markdown" ? "Markdown" : "JSON"}</span>
-      )}
     </span>
   );
 }

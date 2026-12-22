@@ -4,7 +4,6 @@ __pycache__/
 .DS_Store
 .env
 docs/
-data/reports/*.json
 data/reports/*.md
 data/reports/.*.tmp
 data/snapshots/

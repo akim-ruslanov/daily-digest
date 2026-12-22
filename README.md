@@ -1,6 +1,6 @@
 # Daily Report Agent (`agy`)
 
-A local-first daily briefing and technical report system powered by Google Antigravity (`agy`). Reports are authored as **GitHub-Flavored Markdown with YAML frontmatter** (legacy `.json` reports remain fully supported) and rendered live by a pre-built **React + Vite SPA** with universal fenced-block renderers (**Shiki** for 200+ code languages, **Mermaid** for diagrams, **Vega-Lite** for interactive charts, plus color-coded Market Movements tables and GitHub-style callouts).
+A local-first daily briefing and technical report system powered by Google Antigravity (`agy`) or direct LLM APIs. Reports are authored as **GitHub-Flavored Markdown with YAML frontmatter** and rendered live by a pre-built **React + Vite SPA** with universal fenced-block renderers (**Shiki** for 200+ code languages, **Mermaid** for diagrams, **Vega-Lite** for interactive charts, plus color-coded Market Movements tables and GitHub-style callouts).
 
 ## Project Layout
 
@@ -11,14 +11,13 @@ daily-report/
 │   └── SKILL.md                        # Step-by-step daily report generation workflow
 ├── config/sources.json                 # Customize topics, stocks, feeds, URLs, local paths
 ├── templates/
-│   ├── report.example.md               # Primary Markdown + frontmatter report template
-│   └── report.example.json             # Legacy structured JSON schema example
+│   └── report.example.md               # Markdown + frontmatter report template
 ├── data/reports/                       # Generated YYYY-MM-DD.md / YYYY-MM-DD-slug.md (gitignored)
 ├── web/                                # React + TypeScript + Vite SPA (Shiki, Mermaid, Vega-Lite)
 ├── site/                               # Compiled SPA output served by scripts/serve.py (gitignored)
 ├── scripts/
 │   ├── common.py                       # Shared config loader, timezone/date, atomic IO helpers
-│   ├── reports_store.py                # Unified .md + legacy .json parser, validator, & mtime cache
+│   ├── reports_store.py                # Markdown report parser, validator, & mtime cache
 │   ├── fetch_sources.py                # Stage 1: Concurrent stdlib stocks (Yahoo+Stooq), RSS/Atom, URL & local snapshotter
 │   ├── llm_backends.py                 # Swappable synthesis backends (agy_cli, gemini_api, openai_compat)
 │   ├── generate_brief.py               # Stage 2: Snapshot JSON -> Markdown briefing generator (agent-agnostic)
@@ -79,7 +78,7 @@ Or with Docker Compose (multi-stage build compiles `web/` automatically):
 ```bash
 docker compose up --build -d
 ```
-Then open `http://127.0.0.1:8790/`. Any new `.md` or `.json` file added to `data/reports/` appears immediately without restarting or rebuilding.
+Then open `http://127.0.0.1:8790/`. Any new `.md` file added to `data/reports/` appears immediately without restarting or rebuilding.
 
 ### 5. Run Tests
 ```bash

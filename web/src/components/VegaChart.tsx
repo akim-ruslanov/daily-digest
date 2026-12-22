@@ -7,7 +7,6 @@ interface VegaChartProps {
   specText: string;
   title?: string;
   theme: ThemeMode;
-  anchorId?: string;
 }
 
 function buildThemedSpec(
@@ -61,7 +60,7 @@ function buildThemedSpec(
   return specCopy as VisualizationSpec;
 }
 
-export function VegaChart({ specText, title, theme, anchorId }: VegaChartProps) {
+export function VegaChart({ specText, title, theme }: VegaChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [showSource, setShowSource] = useState(false);
@@ -122,7 +121,7 @@ export function VegaChart({ specText, title, theme, anchorId }: VegaChartProps) 
   const activeError = parsed.parseError ?? error;
 
   return (
-    <figure className="chart-window" id={anchorId}>
+    <figure className="chart-window">
       <div className="diagram-header">
         <div className="diagram-title-wrap">
           <BarChart3 size={15} className="chart-icon" />

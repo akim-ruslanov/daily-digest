@@ -56,6 +56,6 @@ If `agent_discovery.enabled` is `true`:
    ```bash
    python3 scripts/build_site.py
    ```
-   This validates every `.md` and `.json` report in `data/reports/` (frontmatter syntax, date/filename match, market values, URLs). The live web server (`scripts/serve.py`) picks up new reports automatically without rebuilding HTML.
+   This validates every `.md` report in `data/reports/` (frontmatter syntax, date/filename match, market values, URLs, chart JSON). The live web server (`scripts/serve.py`) picks up new reports automatically without rebuilding HTML.
 2. Confirm `build_site.py` exits with code `0`.
 3. Return a short terminal summary listing the report path, item counts (user-provided vs. agent-discovered), and any fetch errors.

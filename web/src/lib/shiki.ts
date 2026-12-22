@@ -71,7 +71,7 @@ const LANG_ALIASES: Record<string, string> = {
   "": "text",
 };
 
-export function normalizeLang(raw?: string): string {
+function normalizeLang(raw?: string): string {
   const cleaned = (raw ?? "").trim().toLowerCase();
   return LANG_ALIASES[cleaned] ?? cleaned;
 }

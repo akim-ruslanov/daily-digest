@@ -222,11 +222,7 @@
 
 .inline-code,
 .summary-box code,
-.card p code,
-.item-bullets code,
-.notes-list code,
-.dc-text code,
-.ann-text code {
+.notes-list code {
   font-size: 0.82em;
   padding: 0.08rem 0.34rem;
   border-radius: 2px;

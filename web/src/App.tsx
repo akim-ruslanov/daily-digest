@@ -147,7 +147,7 @@ function AppShell() {
       <footer className="colophon">
         <div className="colophon-title">{siteTitle}</div>
         <div className="colophon-meta">
-          Hosted locally &middot; Rendered live from Markdown &amp; JSON via{" "}
+          Hosted locally &middot; Rendered live from Markdown via{" "}
           <code>Shiki</code>, <code>Mermaid</code> &amp; <code>Vega-Lite</code>
         </div>
       </footer>

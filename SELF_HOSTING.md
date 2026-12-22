@@ -3,8 +3,8 @@
 This project uses the same homelab deployment pattern as `easy-drop-in` and [`akim-ruslanov/deploy_workflows`](https://github.com/akim-ruslanov/deploy_workflows):
 
 - **Web Server (Coolify Docker container, port `8790`)** — deployed automatically on every push to `main` via GitHub Actions + Tailscale + Coolify.
-- **Agent (`agy`, host `systemd --user` timer)** — runs natively on the Debian server using your authenticated `agy` CLI, auto-pulls `main` before each run (`DAILY_REPORT_AUTO_PULL=1`), and writes `data/reports/YYYY-MM-DD.json`.
-- **Shared read-only bind mount (`/data:ro`)** — the Coolify container mounts `/home/mika/code/daily-report/data` read-only at `/data`, runs `scripts/serve.py --watch`, and automatically re-renders all reports into HTML whenever new JSON appears or a new deploy ships updated CSS/templates.
+- **Agent (`agy`, host `systemd --user` timer)** — runs natively on the Debian server using your authenticated `agy` CLI (or a direct API backend via `DAILY_REPORT_BACKEND`), auto-pulls `main` before each run (`DAILY_REPORT_AUTO_PULL=1`), and writes `data/reports/YYYY-MM-DD.md`.
+- **Shared read-only bind mount (`/data:ro`)** — the Coolify container mounts `/home/mika/code/daily-report/data` read-only at `/data`, runs `scripts/serve.py`, and serves live Markdown reports via mtime-cached `/api/reports` with zero rebuilds.
 
 ```text
 GitHub push to main
@@ -17,14 +17,14 @@ GitHub Actions (.github/workflows/deploy.yml)
                                         │
                                         ▼
                        Coolify container (port 8790)
-                       ├── serves /app/site + GET /health
-                       ├── --watch polls /data/reports/*.json every 10s
+                       ├── serves /app/site + GET /health + /api/reports
+                       ├── live mtime cache reads /data/reports/*.md
                        └── read-only bind mount:
                            /home/mika/code/daily-report/data -> /data:ro
                                         ▲
-                                        │ writes YYYY-MM-DD.json
+                                        │ writes YYYY-MM-DD.md
                        Host systemd timer (07:30 daily)
-                       └── scripts/run_report.sh (git pull + agy)
+                       └── scripts/run_report.sh (fetch -> generate -> validate -> mv)
 ```
 
 ---
@@ -90,4 +90,4 @@ systemctl --user list-timers
 ## Verification Checklist
 - [ ] `curl http://127.0.0.1:8790/health` returns `{"ok": true, "reports": ...}`
 - [ ] Pushing to `main` runs `.github/workflows/deploy.yml` and triggers Coolify
-- [ ] Running `./scripts/run_report.sh` on the host updates `data/reports/YYYY-MM-DD.json` and appears in the Coolify container within ~10 seconds
+- [ ] Running `./scripts/run_report.sh` on the host updates `data/reports/YYYY-MM-DD.md` and appears live in the Coolify container immediately

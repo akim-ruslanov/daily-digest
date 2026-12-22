@@ -1,19 +1,19 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 
-export type Route =
+type Route =
   | { view: "overview" }
   | { view: "daily" }
   | { view: "one-off" }
   | { view: "latest" }
   | { view: "report"; stem: string };
 
-export function parseRoute(pathname: string): Route {
+function parseRoute(pathname: string): Route {
   const clean = pathname.replace(/\/+$/, "") || "/";
-  if (clean === "/" || clean === "/index.html") return { view: "overview" };
-  if (clean === "/daily" || clean === "/daily.html") return { view: "daily" };
-  if (clean === "/one-offs" || clean === "/one-offs.html") return { view: "one-off" };
-  if (clean === "/latest" || clean === "/latest.html") return { view: "latest" };
-  const match = clean.match(/^\/reports\/([^/]+?)(?:\.html)?$/);
+  if (clean === "/") return { view: "overview" };
+  if (clean === "/daily") return { view: "daily" };
+  if (clean === "/one-offs") return { view: "one-off" };
+  if (clean === "/latest") return { view: "latest" };
+  const match = clean.match(/^\/reports\/([^/]+)$/);
   if (match) {
     return { view: "report", stem: decodeURIComponent(match[1]) };
   }

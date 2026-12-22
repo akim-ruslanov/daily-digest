@@ -1,7 +1,4 @@
 export type ReportKind = "daily" | "one-off";
-export type ReportFormat = "markdown" | "json";
-export type SourceType = "user" | "agent";
-export type AnnotationKind = "info" | "tip" | "important" | "warn";
 
 export interface MarketMovement {
   symbol: string;
@@ -14,58 +11,11 @@ export interface MarketMovement {
   url: string | null;
 }
 
-export interface CodeAnnotation {
-  line: number;
-  end_line: number | null;
-  label: string;
-  kind: AnnotationKind;
-  text: string;
-}
-
-export interface CodeBlockData {
-  file: string;
-  code: string;
-  language: string;
-  start_line: number;
-  annotations: CodeAnnotation[];
-}
-
-export interface DiagramComment {
-  label: string;
-  kind: AnnotationKind;
-  text: string;
-}
-
-export interface DiagramBlockData {
-  title: string;
-  source: string;
-  kind: "mermaid" | "ascii";
-  comments: DiagramComment[];
-}
-
-export interface LegacyReportItem {
-  title: string;
-  summary: string;
-  source_type: SourceType;
-  source_name: string;
-  url: string | null;
-  published: string;
-  bullets: string[];
-  diagrams: DiagramBlockData[];
-  code_blocks: CodeBlockData[];
-}
-
-export interface LegacyReportSection {
-  name: string;
-  items: LegacyReportItem[];
-}
-
 export interface ReportSummary {
   stem: string;
   date: string;
   slug: string;
   kind: ReportKind;
-  format: ReportFormat;
   title: string;
   generated_at: string;
   summary: string;
@@ -76,17 +26,14 @@ export interface ReportSummary {
   has_charts: boolean;
 }
 
-interface ReportDetailBase extends Omit<ReportSummary, "format"> {
+export interface ReportDetail extends ReportSummary {
   executive_summary: string[];
   markets: MarketMovement[];
   notes: string[];
+  markdown: string;
   market_status?: string;
   generated_by?: string;
 }
-
-export type ReportDetail =
-  | (ReportDetailBase & { format: "markdown"; markdown: string })
-  | (ReportDetailBase & { format: "json"; sections: LegacyReportSection[] });
 
 export interface ReportsListResponse {
   config: {

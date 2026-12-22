@@ -67,8 +67,8 @@ class TestServe(unittest.TestCase):
                     self.assertEqual(resp.status, 200)
                     self.assertIn("immutable", resp.headers.get("Cache-Control", ""))
 
-                # SPA deep links fall back to index.html (both clean and legacy .html URLs)
-                for route in ("/daily", "/one-offs", "/latest", "/reports/2026-12-19", "/reports/2026-12-19.html"):
+                # SPA deep links fall back to index.html
+                for route in ("/daily", "/one-offs", "/latest", "/reports/2026-12-19"):
                     with urllib.request.urlopen(f"{base}{route}") as resp:
                         self.assertEqual(resp.status, 200)
                         self.assertIn(b"<div id='root'>", resp.read())
@@ -100,7 +100,7 @@ class TestServe(unittest.TestCase):
                     listing = json.loads(resp.read().decode("utf-8"))
                     self.assertEqual(listing["counts"], {"total": 1, "daily": 1, "one_off": 0})
                     self.assertEqual(listing["latest_stem"], "2026-12-19")
-                    self.assertEqual(listing["reports"][0]["format"], "markdown")
+                    self.assertEqual(listing["reports"][0]["kind"], "daily")
 
                 with urllib.request.urlopen(f"{base}/api/reports/2026-12-19") as resp:
                     detail = json.loads(resp.read().decode("utf-8"))

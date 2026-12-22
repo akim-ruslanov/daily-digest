@@ -110,35 +110,19 @@ class TestFetchSources(unittest.TestCase):
     def test_load_prior_report_context(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             data_dir = Path(td)
-            (data_dir / "2026-12-04.json").write_text(
-                json.dumps(
-                    {
-                        "date": "2026-12-04",
-                        "title": "Brief — 2026-12-04",
-                        "sections": [
-                            {
-                                "name": "AI",
-                                "items": [{"title": "Story 1", "url": "https://example.com/1"}],
-                            }
-                        ],
-                    }
-                ),
+            (data_dir / "2026-12-04.md").write_text(
+                "---\ndate: 2026-12-04\nkind: daily\ntitle: \"Brief — 2026-12-04\"\n---\n\n"
+                "## AI\n### [Story 1](https://example.com/1)\nSummary.\n",
                 encoding="utf-8",
             )
-            (data_dir / "2026-12-03.json").write_text(
-                json.dumps({"date": "2026-12-03", "title": "Older", "sections": []}),
+            (data_dir / "2026-12-03.md").write_text(
+                "---\ndate: 2026-12-03\nkind: daily\ntitle: \"Older\"\n---\n\n## AI\nOld.\n",
                 encoding="utf-8",
             )
             # Newer one-off reports should not override the prior daily report for deduplication
-            (data_dir / "2026-12-08-personal-agent.json").write_text(
-                json.dumps(
-                    {
-                        "date": "2026-12-08",
-                        "kind": "one-off",
-                        "title": "Code Walkthrough",
-                        "sections": [{"name": "Code", "items": [{"title": "Walkthrough", "url": None}]}],
-                    }
-                ),
+            (data_dir / "2026-12-08-personal-agent.md").write_text(
+                "---\ndate: 2026-12-08\nkind: one-off\ntitle: \"Code Walkthrough\"\n---\n\n"
+                "## Code\n### [Walkthrough Link](https://example.com/walkthrough)\n",
                 encoding="utf-8",
             )
             prior = fetch_sources.load_prior_report_context(data_dir)
@@ -147,7 +131,6 @@ class TestFetchSources(unittest.TestCase):
             self.assertEqual(prior["date"], "2026-12-04")
             self.assertEqual(prior["covered_items"], [{"title": "Story 1", "url": "https://example.com/1"}])
 
-            # Newer Markdown daily report supersedes JSON and extracts markdown links for deduplication
             (data_dir / "2026-12-09.md").write_text(
                 "---\ndate: 2026-12-09\nkind: daily\ntitle: \"Daily Briefing — 2026-12-09\"\n---\n\n"
                 "## AI\n### [New Release Notes](https://example.org/release)\nGreat update.\n",
